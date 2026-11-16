@@ -337,4 +337,14 @@ lacks "automountServiceAccountToken: $" "$out"; lacks "automountServiceAccountTo
 out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.automountServiceAccountToken=true --show-only templates/split/relay/serviceaccount.yaml --show-only templates/split/relay/workload.yaml)"
 test "$(grep -c "automountServiceAccountToken: true" <<<"$out")" = 2 || { echo "FAIL: want the relay pod and ServiceAccount to mount a token"; exit 1; }
 
+# 36. An air-gapped image keeps its own data directory: no volume, no mount.
+out="$(render "${required[@]}" --set backend.split.management.persistence.enabled=false --set backend.split.management.persistence.mount=false --show-only templates/split/management/deployment.yaml)"
+lacks "emptyDir: {}" "$out"
+lacks "mountPath: /var/lib/netbird" "$out"
+lacks "name: data" "$out"
+has "mountPath: /etc/netbird/management.json" "$out"
+fails_with "persistence.mount cannot be false while persistence.enabled is true" "${required[@]}" --set backend.split.management.persistence.mount=false
+out="$(render "${required[@]}" --set backend.split.management.persistence.enabled=false --set backend.split.management.persistence.mount=false)"
+lacks "kind: PersistentVolumeClaim" "$out"
+
 echo "render checks passed"

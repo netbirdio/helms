@@ -113,6 +113,8 @@ To expose NetBird through OpenShift Routes, see [`examples/openshift`](../exampl
 
 Without persistence, management mounts an `emptyDir` at its data directory, so a non-root user can write to it.
 
+That `emptyDir` hides whatever the image ships at the same path. An air-gapped management image that bakes in the geolocation databases should therefore set both `backend.split.management.persistence.enabled: false` and `persistence.mount: false`, which leaves the image's own data directory in place. The directory must already be writable by the container, so pair it with an image built for the user the pod runs as. Leaving `mount: false` while persistence is enabled fails the render, because a claim that is never mounted keeps no data.
+
 Every pod sets `automountServiceAccountToken: false`, and so does every ServiceAccount the chart creates: no NetBird component calls the Kubernetes API, so the pods need no token, and mounting one is flagged by policy scanners such as Kubescape ([C-0190](https://kubescape.io/docs/controls/c-0190/)). The pod's setting overrides its ServiceAccount's, so it also holds for a ServiceAccount the chart does not create (`serviceAccount.create: false`). Set `serviceAccount.automountServiceAccountToken: true` on a component when something else in its pod, such as an injected sidecar, needs the token.
 
 ## Version-specific values
