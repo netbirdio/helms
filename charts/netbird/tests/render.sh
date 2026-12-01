@@ -268,6 +268,8 @@ has "helm.sh/hook: test" "$out"; has 'image: "netbirdio/dashboard:v2.96.0"' "$ou
 has "http://t-netbird-dashboard.netbird.svc:80/" "$out"; has "http://t-netbird-management.netbird.svc:80/" "$out"
 has "runAsNonRoot: true" "$out"; has "runAsUser: 65532" "$out"
 lacks "runAsUser" "$(tests --api-versions security.openshift.io/v1)"
+has 'image: "netbirdio/dashboard:v2.96.0"' "$(tests --set dashboard.image.tag=v2.96.0-rootless --set dashboard.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0"' "$(tests --set edition=enterprise --set backend.split.management.config.dataStoreEncryptionKey=k --set dashboard.enabled=false --set dashboard.image.repository=netbirdio/dashboard)"
 has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0"' "$(tests --set edition=enterprise)"
 lacks "t-netbird-dashboard" "$(tests --set dashboard.enabled=false)"
 ! tests --set dashboard.enabled=false --set backend.split.management.enabled=false >/dev/null 2>&1 || { echo "FAIL: test pod without dashboard and management"; exit 1; }

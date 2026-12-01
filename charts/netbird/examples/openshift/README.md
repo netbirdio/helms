@@ -17,10 +17,7 @@ The example avoids this: management and signal terminate TLS with their own cert
 
 ## Before you start
 
-You need:
-
-- Cluster-admin access, to enable HTTP/2 on the router. Without HTTP/2, the router does not negotiate it even for passthrough Routes to backends that support it.
-- A TLS certificate that covers `netbird.<apps domain>` and `netbird-signal.<apps domain>`, for example a wildcard for the apps domain. Management and signal serve it to clients, so clients must trust it.
+You need a TLS certificate that covers `netbird.<apps domain>` and `netbird-signal.<apps domain>`, for example a wildcard for the apps domain. Management and signal serve it to clients, so clients must trust it.
 
 ## Install
 
@@ -30,13 +27,7 @@ You need:
    APPS=$(oc get ingresses.config cluster -o jsonpath='{.spec.domain}')
    ```
 
-2. Enable HTTP/2 on the router. This setting applies to the whole cluster, and the router pods restart:
-
-   ```bash
-   oc annotate ingresses.config/cluster ingress.operator.openshift.io/default-enable-http2=true
-   ```
-
-3. Create the namespace, the TLS Secret and the credentials Secret:
+2. Create the namespace, the TLS Secret and the credentials Secret:
 
    ```bash
    oc create namespace netbird
@@ -49,7 +40,7 @@ You need:
 
    Keep `datastore-encryption-key`. Management cannot read its store without it.
 
-4. Replace `apps.example.com` with your apps domain, then create the Routes and install the chart:
+3. Replace `apps.example.com` with your apps domain, then create the Routes and install the chart:
 
    ```bash
    sed "s/apps\.example\.com/$APPS/g" charts/netbird/examples/openshift/values.yaml > openshift-values.yaml
@@ -63,7 +54,7 @@ You need:
 
    The owner is the first user of the embedded identity provider. To keep the password out of the release values, set `owner.passwordRef` to a Secret key that holds a bcrypt hash.
 
-5. Open `https://netbird-dashboard.<apps domain>` and log in as the owner.
+4. Open `https://netbird-dashboard.<apps domain>` and log in as the owner.
 
 For the enterprise edition, also set `--set edition=enterprise`. See [Enterprise edition](../../docs/enterprise.md).
 

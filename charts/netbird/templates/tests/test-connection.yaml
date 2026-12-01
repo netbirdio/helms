@@ -1,5 +1,9 @@
-{{- /* helm test: the dashboard and management Services answer HTTP. Runs curl from the edition's dashboard image without its -rootless suffix (the rootless variant has no curl). */ -}}
+{{- /* helm test: the dashboard and management Services answer. Any HTTP response passes, including an error from a management that serves TLS. curl runs from the dashboard image without -rootless (that variant has no curl) and without its digest, which may be rootless; a disabled dashboard's image values are ignored. */ -}}
 {{- $dashboard := .Values.dashboard -}}
+{{- $image := dict -}}
+{{- if $dashboard.enabled -}}
+{{- $image = dict "repository" $dashboard.image.repository "tag" (trimSuffix "-rootless" (toString (default "" $dashboard.image.tag))) -}}
+{{- end -}}
 {{- $management := .Values.backend.split.management -}}
 {{- if or $dashboard.enabled $management.enabled }}
 apiVersion: v1
@@ -22,7 +26,7 @@ spec:
     {{- include "netbird.securityContext" (dict "root" . "rootless" true "kind" "backendPod" "securityContext" (dict)) | nindent 4 }}
   containers:
     - name: curl
-      image: {{ include "netbird.image" (dict "root" . "component" "dashboard" "image" $dashboard.image) | quote }}
+      image: {{ include "netbird.image" (dict "root" . "component" "dashboard" "image" $image) | quote }}
       imagePullPolicy: {{ $dashboard.image.pullPolicy }}
       command: ["sh", "-ec"]
       args:
