@@ -327,6 +327,8 @@ backend:
           grantTypes: []
           owner:
             email: ""
+            # Hashed at render time. Without cluster access (helm template, Argo
+            # CD) every render gets a new hash; use passwordRef there.
             password: ""
             # The referenced value must be a bcrypt hash. Mutually exclusive with password.
             passwordRef: {}

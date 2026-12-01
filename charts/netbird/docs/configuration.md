@@ -229,7 +229,7 @@ Environment variables in `env`, `envRaw` and `envFromSecret` must not repeat eac
 
 A configured datastore encryption key must be a base64-encoded 32-byte value. Do not rotate datastore or session-cookie keys without planning for data and sessions encrypted by the old key.
 
-The inline initial-owner password is plaintext in Helm input and release values. Only its bcrypt hash is written to the workload Secret. Without cluster access (for example `helm template`), bcrypt makes a new salt on each render, so the stored hash changes while it still matches the same password. Use `owner.passwordRef` for a stable render. `owner.passwordRef` instead references a precomputed bcrypt hash, keeping the plaintext out of Helm values. The owner is seeded when the embedded identity-provider database is first created; changing either value later does not reset that account.
+The inline initial-owner password is plaintext in Helm input and release values. Only its bcrypt hash is written to the workload Secret. Without cluster access (for example `helm template`), bcrypt makes a new salt on each render, so the stored hash changes while it still matches the same password. Tools that render with `helm template`, such as Argo CD, therefore see the credentials Secret change on every render and never settle. Use `owner.passwordRef` with those tools, and wherever the render must be stable. `owner.passwordRef` instead references a precomputed bcrypt hash, keeping the plaintext out of Helm values. The owner is seeded when the embedded identity-provider database is first created; changing either value later does not reset that account.
 
 ## Management raw configuration override
 
