@@ -337,8 +337,8 @@ test "$(grep -c "^automountServiceAccountToken: false" <<<"$out")" = 4 || { echo
 test "$(grep -c "^      automountServiceAccountToken: false" <<<"$out")" = 4 || { echo "FAIL: want 4 pods without an automounted token"; exit 1; }
 out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.create=false --show-only templates/split/relay/workload.yaml)"
 has "serviceAccountName: default" "$out"; has "automountServiceAccountToken: false" "$out"
-out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.automountServiceAccountToken=null)"
-lacks "automountServiceAccountToken: $" "$out"; lacks "automountServiceAccountToken: true" "$out"
+out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.automountServiceAccountToken=null --show-only templates/split/relay/serviceaccount.yaml --show-only templates/split/relay/workload.yaml)"
+test "$(grep -c "automountServiceAccountToken: false$" <<<"$out")" = 2 || { echo "FAIL: want a missing value to render false on the relay pod and ServiceAccount"; exit 1; }
 out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.automountServiceAccountToken=true --show-only templates/split/relay/serviceaccount.yaml --show-only templates/split/relay/workload.yaml)"
 test "$(grep -c "automountServiceAccountToken: true" <<<"$out")" = 2 || { echo "FAIL: want the relay pod and ServiceAccount to mount a token"; exit 1; }
 
@@ -349,6 +349,9 @@ lacks "mountPath: /var/lib/netbird" "$out"
 lacks "name: data" "$out"
 has "mountPath: /etc/netbird/management.json" "$out"
 fails_with "persistence.mount cannot be false while persistence.enabled is true" "${required[@]}" --set backend.split.management.persistence.mount=false
+# A missing mount (values reused from a chart without it) mounts the claim as before.
+out="$(render "${required[@]}" --set backend.split.management.persistence.mount=null --show-only templates/split/management/deployment.yaml)"
+has "mountPath: /var/lib/netbird" "$out"; has "persistentVolumeClaim:" "$out"
 out="$(render "${required[@]}" --set backend.split.management.persistence.enabled=false --set backend.split.management.persistence.mount=false)"
 lacks "kind: PersistentVolumeClaim" "$out"
 
