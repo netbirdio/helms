@@ -4,6 +4,11 @@
 {{- $port := include "netbird.containerPort" (dict "root" . "values" $values "rootlessPort" 8080) -}}
 {{- $credentialsName := printf "%s-credentials" $name -}}
 {{- $relayValues := .Values.backend.split.relay -}}
+{{- /* A missing persistence.mount (values reused from a chart without it) means mount; only an explicit false leaves the image's directory in place. */ -}}
+{{- $mountData := ne (toString $values.persistence.mount) "false" -}}
+{{- if and $values.persistence.enabled (not $mountData) -}}
+{{- fail "backend.split.management.persistence.mount cannot be false while persistence.enabled is true: a claim that is never mounted keeps no data" -}}
+{{- end -}}
 {{- $secretEnv := list -}}
 {{- $reservedEnv := list -}}
 {{- if not $values.overrideConfig -}}
@@ -42,7 +47,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: {{ include (print .Template.BasePath "/split/management/configmap.yaml") . | sha256sum }}
+        checksum/config: {{ (include (print .Template.BasePath "/split/management/configmap.yaml") . | fromYaml).data | toJson | sha256sum }}
         checksum/credentials: {{ include "netbird.credentialsChecksum" (dict "root" . "data" (dict "management" $values.config "relay" $relayValues.config)) }}
         {{- with $values.pod.annotations }}
         {{- toYaml . | nindent 8 }}
@@ -55,6 +60,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "netbird.serviceAccountName" (dict "root" . "component" "management" "values" $values) }}
+      automountServiceAccountToken: {{ $values.serviceAccount.automountServiceAccountToken | default false }}
       securityContext:
         {{- include "netbird.securityContext" (dict "root" . "rootless" $values.rootless "kind" "backendPod" "securityContext" $values.pod.securityContext) | nindent 8 }}
       containers:
@@ -136,8 +142,10 @@ spec:
             - name: config
               mountPath: /etc/netbird/management.json
               subPath: management.json
+            {{- if $mountData }}
             - name: data
               mountPath: {{ $values.persistence.mountPath }}
+            {{- end }}
             {{- with $values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -145,6 +153,7 @@ spec:
         - name: config
           configMap:
             name: {{ $name }}
+        {{- if $mountData }}
         - name: data
           {{- if $values.persistence.enabled }}
           persistentVolumeClaim:
@@ -153,6 +162,7 @@ spec:
           {{- /* The image's data directory is root-owned; give the non-root user a writable one. */}}
           emptyDir: {}
           {{- end }}
+        {{- end }}
         {{- with $values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

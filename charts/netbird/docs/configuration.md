@@ -39,7 +39,7 @@ When `embeddedIdp.enabled` is `false`, the chart omits the `embeddedIdp` block f
 
 ### Dashboard redirect URIs
 
-`dashboard.config.auth.redirectUri` and `silentRedirectUri` are empty by default. With the embedded IdP enabled the chart then sets `/nb-auth` and `/nb-silent-auth`; otherwise the dashboard uses `/#callback` and `/#silent-callback`, which external identity providers expect. Set them explicitly to override either default.
+`dashboard.config.auth.redirectUri` and `silentRedirectUri` are empty by default. When management is enabled in the same release with the embedded IdP, the chart then sets `/nb-auth` and `/nb-silent-auth`; otherwise the dashboard uses `/#callback` and `/#silent-callback`, which external identity providers expect. A dashboard released apart from a management that runs the embedded IdP sets them explicitly. Set them explicitly to override either default.
 
 ### Components and namespaces
 
@@ -74,7 +74,7 @@ Each component renders `repository:tag`. The dashboard, management and signal le
 
 Each component has a `rootless` value, `false` by default. Setting it to `true` applies the `restricted` Pod Security Standard to that component: `runAsNonRoot`, the `RuntimeDefault` seccomp profile, no privilege escalation, and no capabilities. The container also moves to an unprivileged port (dashboard and management `8080`, signal `10000`; relay always uses `33080`). The Service ports do not change.
 
-The backend images default to root, so rootless management, signal and relay run as `65532:65532` with `fsGroup: 65532`. A rootless dashboard runs the `-rootless` variant of its tag (`v2.96.0` renders `v2.96.0-rootless`; published from `v2.95.0`), which runs as `10001:0` and listens on `8080`. A tag that already ends in `-rootless` is used as is, and `image.digest` is used as given, so it must be a rootless image's digest. [`examples/rootless`](../examples/rootless) enables every component:
+The backend images default to root, so rootless management, signal and relay run as `65532:65532` with `fsGroup: 65532`. A rootless dashboard runs the `-rootless` variant of the edition's default tag (`v2.96.0` renders `v2.96.0-rootless`; published from `v2.95.0`), which runs as `10001:0` and listens on `8080`. A tag or digest you set is used as written, so with `rootless` it must name a rootless image: pin `v2.96.0-rootless`, not `v2.96.0`. That way a mirror's tag, a build tagged by commit, or a digest is never changed by the chart. [`examples/rootless`](../examples/rootless) enables every component:
 
 ```yaml
 dashboard:
@@ -112,6 +112,10 @@ helm upgrade --install netbird ./charts/netbird -f my-values.yaml \
 To expose NetBird through OpenShift Routes, see [`examples/openshift`](../examples/openshift). The router gives no HTTP/2, and so no gRPC, to an edge Route on the default certificate. In the example, management and signal terminate TLS behind passthrough Routes.
 
 Without persistence, management mounts an `emptyDir` at its data directory, so a non-root user can write to it.
+
+That `emptyDir` hides whatever the image ships at the same path. An air-gapped management image that bakes in the geolocation databases should therefore set both `backend.split.management.persistence.enabled: false` and `persistence.mount: false`, which leaves the image's own data directory in place. The directory must already be writable by the container, so pair it with an image built for the user the pod runs as. Leaving `mount: false` while persistence is enabled fails the render, because a claim that is never mounted keeps no data.
+
+Every pod sets `automountServiceAccountToken: false`, and so does every ServiceAccount the chart creates: no NetBird component calls the Kubernetes API, so the pods need no token, and mounting one is flagged by policy scanners such as Kubescape ([C-0190](https://kubescape.io/docs/controls/c-0190/)). The pod's setting overrides its ServiceAccount's, so it also holds for a ServiceAccount the chart does not create (`serviceAccount.create: false`). Set `serviceAccount.automountServiceAccountToken: true` on a component when something else in its pod, such as an injected sidecar, needs the token.
 
 ## Version-specific values
 
@@ -225,7 +229,7 @@ Environment variables in `env`, `envRaw` and `envFromSecret` must not repeat eac
 
 A configured datastore encryption key must be a base64-encoded 32-byte value. Do not rotate datastore or session-cookie keys without planning for data and sessions encrypted by the old key.
 
-The inline initial-owner password is plaintext in Helm input and release values. Only its bcrypt hash is written to the workload Secret. Without cluster access (for example `helm template`), bcrypt makes a new salt on each render, so the stored hash changes while it still matches the same password. Use `owner.passwordRef` for a stable render. `owner.passwordRef` instead references a precomputed bcrypt hash, keeping the plaintext out of Helm values. The owner is seeded when the embedded identity-provider database is first created; changing either value later does not reset that account.
+The inline initial-owner password is plaintext in Helm input and release values. Only its bcrypt hash is written to the workload Secret. Without cluster access (for example `helm template`), bcrypt makes a new salt on each render, so the stored hash changes while it still matches the same password. Tools that render with `helm template`, such as Argo CD, therefore see the credentials Secret change on every render and never settle. Use `owner.passwordRef` with those tools, and wherever the render must be stable. `owner.passwordRef` instead references a precomputed bcrypt hash, keeping the plaintext out of Helm values. The owner is seeded when the embedded identity-provider database is first created; changing either value later does not reset that account.
 
 ## Management raw configuration override
 

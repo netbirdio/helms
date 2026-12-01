@@ -31,8 +31,9 @@ dashboard:
   namespace: ""
   replicaCount: 1
   # Restricted Pod Security Standard defaults, merged under pod and container
-  # securityContext, container port 8080, and the image tag's -rootless variant
-  # (image.digest must already be one). See examples/rootless.
+  # securityContext, container port 8080, and the -rootless variant of the
+  # default image tag. A tag or digest you set is used as written, so it must
+  # name a rootless image (v2.96.0-rootless). See examples/rootless.
   rootless: false
 
   image:
@@ -49,6 +50,9 @@ dashboard:
     create: true
     annotations: {}
     name: ""
+    # NetBird does not call the Kubernetes API, so the pods need no
+    # token. Set true if a webhook or sidecar in the pod needs one.
+    automountServiceAccountToken: false
 
   deployment:
     annotations: {}
@@ -155,6 +159,9 @@ backend:
         create: true
         annotations: {}
         name: ""
+        # NetBird does not call the Kubernetes API, so the pods need no
+        # token. Set true if a webhook or sidecar in the pod needs one.
+        automountServiceAccountToken: false
 
       deployment:
         annotations: {}
@@ -233,6 +240,11 @@ backend:
       persistence:
         enabled: true
         mountPath: /var/lib/netbird
+        # Mounts a volume at mountPath. Turn it off, together with enabled, to
+        # keep the data directory that ships inside the image: an air-gapped
+        # management image carrying the geolocation databases, for example.
+        # The image's directory must then already be writable by the container.
+        mount: true
         accessModes:
           - ReadWriteOnce
         size: 1Gi
@@ -315,6 +327,8 @@ backend:
           grantTypes: []
           owner:
             email: ""
+            # Hashed at render time. Without cluster access (helm template, Argo
+            # CD) every render gets a new hash; use passwordRef there.
             password: ""
             # The referenced value must be a bcrypt hash. Mutually exclusive with password.
             passwordRef: {}
@@ -375,6 +389,9 @@ backend:
         create: true
         annotations: {}
         name: ""
+        # NetBird does not call the Kubernetes API, so the pods need no
+        # token. Set true if a webhook or sidecar in the pod needs one.
+        automountServiceAccountToken: false
 
       deployment:
         annotations: {}
@@ -481,6 +498,9 @@ backend:
         create: true
         annotations: {}
         name: ""
+        # NetBird does not call the Kubernetes API, so the pods need no
+        # token. Set true if a webhook or sidecar in the pod needs one.
+        automountServiceAccountToken: false
 
       deployment:
         annotations: {}

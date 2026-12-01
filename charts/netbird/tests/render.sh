@@ -90,6 +90,8 @@ out="$(render "${required[@]}" --show-only templates/dashboard/deployment.yaml)"
 has '/nb-silent-auth' "$out"
 out="$(render "${required[@]:0:2}" "${required[@]:4:2}" --set backend.split.management.config.embeddedIdp.enabled=false --show-only templates/dashboard/deployment.yaml)"
 lacks '/nb-auth' "$out"
+# A dashboard released without management uses the dashboard defaults, whatever management's IdP flag says.
+lacks '/nb-auth' "$(render --set dashboard.config.api.httpEndpoint=https://netbird.example.com --set backend.split.management.enabled=false --set backend.split.signal.enabled=false --set backend.split.relay.enabled=false --show-only templates/dashboard/deployment.yaml)"
 
 # 13. postgres needs a DSN, served from a Secret; mysql is rejected.
 fails_with "storeConfig.dsnRef is required" "${required[@]}" --set backend.split.management.config.storeConfig.engine=postgres
@@ -159,7 +161,10 @@ out="$(render "${required[@]}" --set backend.split.signal.rootless=true \
 has "runAsUser: 1000" "$out"; has "runAsGroup: 65532" "$out"; lacks "fsGroup" "$out"
 has "containerPort: 9999" "$out"; has "--port=9999" "$out"
 
-# 20d. A rootless dashboard runs the -rootless tag variant; an explicit variant or a digest is kept.
+# 20d. A rootless dashboard runs the -rootless variant of the default tag; a tag or digest you set is used as written.
+has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$(render "${required[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
+has 'image: "netbirdio/dashboard:build-abc123"' "$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.tag=build-abc123 --show-only templates/dashboard/deployment.yaml)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0-rootless"' "$(render "${required[@]}" --set edition=enterprise --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
 out="$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.tag=v2.96.0-rootless --show-only templates/dashboard/deployment.yaml)"
 has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$out"
 out="$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.digest=sha256:abc --show-only templates/dashboard/deployment.yaml)"
@@ -325,5 +330,38 @@ has 'loadBalancerClass: "service.k8s.aws/nlb"' "$(render "${required[@]}" "${stu
 fails_with "backend.split.relay.stunService.loadBalancerClass needs backend.split.relay.stunService.type: LoadBalancer" "${required[@]}" "${stun[@]}" --set backend.split.relay.stunService.type=NodePort --set backend.split.relay.stunService.loadBalancerClass=x
 fails_with "both expose STUN" "${required[@]}" "${stun[@]}" --set backend.split.relay.service.stun=true
 has 'loadBalancerClass: "true"' "$(render "${required[@]}" "${lb[@]}" --set-string backend.split.relay.service.loadBalancerClass=true --show-only templates/split/relay/service.yaml)"
+
+# 35. No pod or created ServiceAccount automounts a token, whichever ServiceAccount the pod runs as; the field stays configurable.
+out="$(render "${required[@]}")"
+test "$(grep -c "^automountServiceAccountToken: false" <<<"$out")" = 4 || { echo "FAIL: want 4 service accounts without an automounted token"; exit 1; }
+test "$(grep -c "^      automountServiceAccountToken: false" <<<"$out")" = 4 || { echo "FAIL: want 4 pods without an automounted token"; exit 1; }
+out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.create=false --show-only templates/split/relay/workload.yaml)"
+has "serviceAccountName: default" "$out"; has "automountServiceAccountToken: false" "$out"
+out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.automountServiceAccountToken=null --show-only templates/split/relay/serviceaccount.yaml --show-only templates/split/relay/workload.yaml)"
+test "$(grep -c "automountServiceAccountToken: false$" <<<"$out")" = 2 || { echo "FAIL: want a missing value to render false on the relay pod and ServiceAccount"; exit 1; }
+out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.automountServiceAccountToken=true --show-only templates/split/relay/serviceaccount.yaml --show-only templates/split/relay/workload.yaml)"
+test "$(grep -c "automountServiceAccountToken: true" <<<"$out")" = 2 || { echo "FAIL: want the relay pod and ServiceAccount to mount a token"; exit 1; }
+
+# 36. An air-gapped image keeps its own data directory: no volume, no mount.
+out="$(render "${required[@]}" --set backend.split.management.persistence.enabled=false --set backend.split.management.persistence.mount=false --show-only templates/split/management/deployment.yaml)"
+lacks "emptyDir: {}" "$out"
+lacks "mountPath: /var/lib/netbird" "$out"
+lacks "name: data" "$out"
+has "mountPath: /etc/netbird/management.json" "$out"
+fails_with "persistence.mount cannot be false while persistence.enabled is true" "${required[@]}" --set backend.split.management.persistence.mount=false
+# A missing mount (values reused from a chart without it) mounts the claim as before.
+out="$(render "${required[@]}" --set backend.split.management.persistence.mount=null --show-only templates/split/management/deployment.yaml)"
+has "mountPath: /var/lib/netbird" "$out"; has "persistentVolumeClaim:" "$out"
+out="$(render "${required[@]}" --set backend.split.management.persistence.enabled=false --set backend.split.management.persistence.mount=false)"
+lacks "kind: PersistentVolumeClaim" "$out"
+
+# 37. Management's config checksum covers the configuration only: a new chart version alone does not restart management.
+bumped="$(mktemp -d)"; cp -R "$chart/." "$bumped"; sed -i.orig 's/^version: .*/version: 99.0.0/' "$bumped/Chart.yaml"
+a="$(render "${required[@]}" --show-only templates/split/management/deployment.yaml | grep "checksum/config")"
+b="$(helm template t "$bumped" --namespace netbird --skip-tests "${required[@]}" --show-only templates/split/management/deployment.yaml | grep "checksum/config")"
+rm -rf "$bumped"
+test -n "$a" && test "$a" = "$b" || { echo "FAIL: want the config checksum to ignore the chart version"; exit 1; }
+c="$(render "${required[@]}" --set backend.split.management.config.relay.credentialsTTL=1h --show-only templates/split/management/deployment.yaml | grep "checksum/config")"
+test "$a" != "$c" || { echo "FAIL: want the config checksum to follow the configuration"; exit 1; }
 
 echo "render checks passed"
