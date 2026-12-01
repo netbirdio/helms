@@ -196,6 +196,9 @@ backend:
       envFromSecret: {}
       lifecycle: {}
 
+      # enabled renders the <fullname>-<component>-metrics ClusterIP Service (and
+      # the ServiceMonitor, when metrics.serviceMonitor.enabled); the server
+      # serves metrics on this port either way.
       metrics:
         enabled: false
         port: 9090
@@ -400,6 +403,9 @@ backend:
       envFromSecret: {}
       lifecycle: {}
 
+      # enabled renders the <fullname>-<component>-metrics ClusterIP Service (and
+      # the ServiceMonitor, when metrics.serviceMonitor.enabled); the server
+      # serves metrics on this port either way.
       metrics:
         enabled: false
         port: 9090
@@ -520,11 +526,14 @@ backend:
         log:
           level: info
           file: console
+        # enabled renders the <fullname>-relay-metrics ClusterIP Service (and the
+        # ServiceMonitor, when metrics.serviceMonitor.enabled); the relay serves
+        # metrics on this port either way.
         metrics:
           enabled: false
           port: 9090
         health:
-          enabled: true
+        # The health endpoint is served inside the pod only; no Service carries it.
           port: 9000
         # Effective on NetBird 0.77.0+; ignored by 0.74.0.
         trustedProxies: ""
@@ -567,12 +576,18 @@ backend:
         # with its own TLS: config.tls or config.letsencrypt.
         quic: false
         # Also expose config.stun.ports (UDP), so one LoadBalancer serves the
-        # relay and STUN; leave stunService disabled then.
+        # relay and STUN. Needs config.stun.enabled; stunService must stay
+        # disabled.
         stun: false
+        # The load balancer implementation to use, for type LoadBalancer, e.g.
+        # service.k8s.aws/nlb. Empty leaves it to the cluster default.
+        loadBalancerClass: ""
 
       stunService:
         enabled: false
         type: LoadBalancer
+        # The load balancer implementation to use, for type LoadBalancer.
+        loadBalancerClass: ""
         annotations: {}
         externalIPs: []
         loadBalancerIP: ""

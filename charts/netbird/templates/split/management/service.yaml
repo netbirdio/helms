@@ -21,12 +21,6 @@ spec:
       {{- with $values.service.appProtocol }}
       appProtocol: {{ . }}
       {{- end }}
-    {{- if $values.metrics.enabled }}
-    - name: metrics
-      port: {{ $values.metrics.port }}
-      targetPort: metrics
-      protocol: TCP
-    {{- end }}
   selector:
     {{- include "netbird.selectorLabels" (dict "root" . "component" "management") | nindent 4 }}
   {{- with $values.service.externalIPs }}
