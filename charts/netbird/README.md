@@ -172,7 +172,7 @@ Dashboard values under `dashboard.config` are translated to the dashboard image'
 
 Management data is mounted at `backend.split.management.persistence.mountPath`. Keep the path aligned with `backend.split.management.config.datadir` or the data directory used by a management `overrideConfig`. Set `persistence.existingClaim` to reuse a pre-created claim. SQLite requires one management replica with its default `ReadWriteOnce` claim.
 
-Kubernetes Ingress does not expose UDP. To publish the relay's STUN endpoint, enable both `backend.split.relay.config.stun.enabled` and `backend.split.relay.stunService.enabled`, then select a suitable `LoadBalancer` or `NodePort` configuration.
+Kubernetes Ingress does not expose UDP. To publish the relay's STUN endpoint, enable both `backend.split.relay.config.stun.enabled` and `backend.split.relay.stunService.enabled`, then select a suitable `LoadBalancer` or `NodePort` configuration. To serve the relay, QUIC and STUN from one `LoadBalancer`, see [One load balancer for the relay](docs/configuration.md#one-load-balancer-for-the-relay).
 
 ## Upgrade from 1.x
 

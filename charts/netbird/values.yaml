@@ -563,6 +563,12 @@ backend:
         port: 33080
         annotations: {}
         externalIPs: []
+        # Also expose QUIC on UDP at the same port. The relay serves QUIC only
+        # with its own TLS: config.tls or config.letsencrypt.
+        quic: false
+        # Also expose config.stun.ports (UDP), so one LoadBalancer serves the
+        # relay and STUN; leave stunService disabled then.
+        stun: false
 
       stunService:
         enabled: false

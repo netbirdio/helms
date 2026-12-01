@@ -124,6 +124,15 @@ spec:
             - name: http
               containerPort: {{ $values.container.port }}
               protocol: TCP
+            {{- if $values.service.quic }}
+            {{- $tlsArgs := join " " (default list $values.container.cmd.args) }}
+            {{- if not (or (and $values.config.tls.certFile $values.config.tls.keyFile) $values.config.letsencrypt.domains (contains "--tls-cert-file" $tlsArgs) (contains "--letsencrypt-domains" $tlsArgs)) }}
+            {{- fail "backend.split.relay.service.quic needs relay TLS: set config.tls.certFile and keyFile, or config.letsencrypt.domains" }}
+            {{- end }}
+            - name: quic
+              containerPort: {{ $values.container.port }}
+              protocol: UDP
+            {{- end }}
             - name: metrics
               containerPort: {{ $values.config.metrics.port }}
               protocol: TCP
