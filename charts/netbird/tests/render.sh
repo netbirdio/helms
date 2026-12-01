@@ -214,9 +214,12 @@ lacks "kind: PodDisruptionBudget" "$(render "${required[@]}" "${perPod[@]}" --se
 lacks "kind: PodDisruptionBudget" "$(render "${required[@]}" "${perPod[@]}" --set backend.split.relay.replicaCount=1)"
 fails_with "RELAY_POD_INDEX is set more than once" "${required[@]}" "${perPod[@]}" --set backend.split.relay.env.RELAY_POD_INDEX=x
 
-# 26. Only per-pod Services carry metrics, so a ServiceMonitor scrapes each relay once.
+# 26. Per-pod relays are scraped through the one relay metrics Service, which selects every pod, so a ServiceMonitor scrapes each relay once.
 out="$(render "${required[@]}" "${perPod[@]}" --set backend.split.relay.config.metrics.enabled=true --show-only templates/split/relay/service.yaml)"
-test "$(grep -c "name: metrics" <<<"$out")" = 2 || { echo "FAIL: want metrics on the 2 per-pod Services only"; exit 1; }
+lacks "name: metrics" "$out"
+out="$(render "${required[@]}" "${perPod[@]}" --set backend.split.relay.config.metrics.enabled=true --show-only templates/monitoring/metrics-services.yaml)"
+test "$(grep -c "^kind: Service" <<<"$out")" = 1 || { echo "FAIL: want 1 relay metrics Service"; exit 1; }
+has "name: t-netbird-relay-metrics" "$out"; lacks "pod-name" "$out"
 
 # 27. Editions: empty image fields take the edition's defaults; the relay has no enterprise build.
 out="$(render "${required[@]}")"
@@ -296,10 +299,30 @@ quic=(--set backend.split.relay.service.quic=true --set backend.split.relay.conf
 out="$(render "${required[@]}" "${quic[@]}" --set backend.split.relay.service.stun=true --set backend.split.relay.config.stun.enabled=true --show-only templates/split/relay/service.yaml)"
 has "name: quic" "$out"; has "protocol: UDP" "$out"; has "name: stun-3478" "$out"
 has "protocol: UDP" "$(render "${required[@]}" "${quic[@]}" --show-only templates/split/relay/workload.yaml)"
-lacks "stun-3478" "$(render "${required[@]}" --set backend.split.relay.service.stun=true --show-only templates/split/relay/service.yaml)"
+fails_with "backend.split.relay.service.stun needs backend.split.relay.config.stun.enabled" "${required[@]}" --set backend.split.relay.service.stun=true
 fails_with "backend.split.relay.service.quic needs relay TLS" "${required[@]}" --set backend.split.relay.service.quic=true
 fails_with "backend.split.relay.service.quic needs relay TLS" "${required[@]}" --set backend.split.relay.service.quic=true --set backend.split.relay.config.tls.certFile=/c/tls.crt
 has "name: quic" "$(render "${required[@]}" --set backend.split.relay.service.quic=true --set 'backend.split.relay.container.cmd.args={--tls-cert-file=/c/tls.crt,--tls-key-file=/c/tls.key}' --show-only templates/split/relay/workload.yaml)"
 lacks "name: quic" "$(render "${required[@]}" --show-only templates/split/relay/service.yaml)"
+
+# 34. Metrics have ClusterIP Services of their own and health has none, so a main Service of type LoadBalancer publishes neither; load balancer classes and STUN on one Service.
+metrics=(--set backend.split.management.metrics.enabled=true --set backend.split.signal.metrics.enabled=true --set backend.split.relay.config.metrics.enabled=true)
+out="$(render "${required[@]}" "${metrics[@]}" --set backend.split.relay.service.type=LoadBalancer --show-only templates/split/management/service.yaml --show-only templates/split/signal/service.yaml --show-only templates/split/relay/service.yaml)"
+lacks "name: metrics" "$out"; lacks "name: health" "$out"; lacks "9090" "$out"; lacks "9000" "$out"
+out="$(render "${required[@]}" "${metrics[@]}" --show-only templates/monitoring/metrics-services.yaml)"
+for c in management signal relay; do has "name: t-netbird-$c-metrics" "$out"; has "app.kubernetes.io/component: $c" "$out"; done
+test "$(grep -c "type: ClusterIP" <<<"$out")" = 3 || { echo "FAIL: want 3 ClusterIP metrics Services"; exit 1; }
+out="$(render "${required[@]}")"; for c in management signal relay; do lacks "name: t-netbird-$c-metrics" "$out"; done
+out="$(render "${required[@]}" "${metrics[@]}" --set metrics.serviceMonitor.enabled=true --show-only templates/monitoring/service-monitor.yaml)"
+test "$(grep -c "port: metrics" <<<"$out")" = 3 || { echo "FAIL: want 3 ServiceMonitors on the metrics port"; exit 1; }
+lb=(--set backend.split.relay.service.type=LoadBalancer --set backend.split.relay.service.loadBalancerClass=service.k8s.aws/nlb)
+has "loadBalancerClass: service.k8s.aws/nlb" "$(render "${required[@]}" "${lb[@]}" --show-only templates/split/relay/service.yaml)"
+has "loadBalancerClass: service.k8s.aws/nlb" "$(render "${required[@]}" "${lb[@]}" "${perPod[@]}" --show-only templates/split/relay/service.yaml)"
+lacks "loadBalancerClass" "$(render "${required[@]}" --show-only templates/split/relay/service.yaml)"
+fails_with "backend.split.relay.service.loadBalancerClass needs backend.split.relay.service.type: LoadBalancer" "${required[@]}" --set backend.split.relay.service.loadBalancerClass=service.k8s.aws/nlb
+stun=(--set backend.split.relay.config.stun.enabled=true --set backend.split.relay.stunService.enabled=true)
+has "loadBalancerClass: service.k8s.aws/nlb" "$(render "${required[@]}" "${stun[@]}" --set backend.split.relay.stunService.loadBalancerClass=service.k8s.aws/nlb --show-only templates/split/relay/stun-service.yaml)"
+fails_with "backend.split.relay.stunService.loadBalancerClass needs backend.split.relay.stunService.type: LoadBalancer" "${required[@]}" "${stun[@]}" --set backend.split.relay.stunService.type=NodePort --set backend.split.relay.stunService.loadBalancerClass=x
+fails_with "both expose STUN" "${required[@]}" "${stun[@]}" --set backend.split.relay.service.stun=true
 
 echo "render checks passed"

@@ -262,6 +262,10 @@ For a `NodePort` STUN Service, `backend.split.relay.stunService.nodePorts` fixes
 
 HTTP and gRPC ingresses are separate because ingress controllers often require different upstream protocol settings. Kubernetes Ingress does not expose UDP; enable both relay `config.stun.enabled` and `stunService.enabled`, then choose a suitable `LoadBalancer` or `NodePort` when clients need the chart's STUN endpoint.
 
+### Metrics
+
+With `metrics.enabled` (`config.metrics.enabled` for the relay), a component gets a ClusterIP Service of its own for its metrics, `<fullname>-<component>-metrics`, with one port named `metrics`. The main Services carry only the component's traffic, so a main Service of type `LoadBalancer` never publishes metrics. The chart's ServiceMonitors (`metrics.serviceMonitor.enabled`) scrape the `metrics` port, which only these Services have. The relay's health endpoint (`config.health.port`) is for the pod alone; no Service carries it.
+
 ### One load balancer for the relay
 
 Peers reach the relay over WebSocket on TCP and, when the relay serves its own TLS, over QUIC on UDP at the same port. `relay.service.quic: true` adds that UDP port to the relay Service, and `relay.service.stun: true` adds the STUN ports, so one `LoadBalancer` and one address carry all three:
@@ -292,7 +296,36 @@ backend:
           readOnly: true
 ```
 
-That Service exposes TCP 443, UDP 443 and UDP 3478. Leave `stunService.enabled` false, or STUN is exposed twice. `quic` fails the render without `config.tls` or `config.letsencrypt`, because the relay starts no QUIC listener without TLS. A Service that mixes TCP and UDP needs Kubernetes 1.26 or later and a load balancer that supports it. In per-pod mode each pod's Service gets the same ports.
+That Service exposes TCP 443, UDP 443 and UDP 3478, and nothing else: metrics have a Service of their own (see [Metrics](#metrics)). `service.stun` fails the render without `config.stun.enabled`, and together with `stunService.enabled`, which would expose STUN twice. `quic` fails the render without `config.tls` or `config.letsencrypt`, because the relay starts no QUIC listener without TLS. A Service that mixes TCP and UDP needs Kubernetes 1.26 or later and a load balancer that supports it. In per-pod mode each pod's Service gets the same ports.
+
+`service.loadBalancerClass` (and `stunService.loadBalancerClass`) names the load balancer implementation, for a controller that only serves Services of its own class; it needs `type: LoadBalancer`.
+
+#### AWS Load Balancer Controller
+
+With an NLB from the [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/), two annotations are needed for QUIC and STUN to work:
+
+```yaml
+backend:
+  split:
+    relay:
+      service:
+        type: LoadBalancer
+        port: 443
+        quic: true
+        stun: true
+        loadBalancerClass: service.k8s.aws/nlb
+        annotations:
+          service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+          service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+          # TCP and UDP on 443 as one TCP_UDP listener.
+          service.beta.kubernetes.io/aws-load-balancer-enable-tcp-udp-listener: "true"
+          # Health checks on a TCP port the pod serves.
+          service.beta.kubernetes.io/aws-load-balancer-healthcheck-port: "9090"
+```
+
+- Without `aws-load-balancer-enable-tcp-udp-listener`, the controller keeps one listener per port and drops the other protocol without an error: the NLB gets TCP 443 only, and peers fall back from QUIC to WebSocket. The controller's `EnableTCPUDPListener` feature gate does the same for every Service.
+- The NLB health-checks a UDP target group over TCP on the traffic port. The relay serves no TCP on its STUN ports, so the STUN targets never become healthy and get no traffic. `aws-load-balancer-healthcheck-port` moves every target group's check to a TCP port the pod serves: the relay's metrics port (9090 by default) answers whether or not `config.metrics.enabled` renders its Service.
+- `loadBalancerClass: service.k8s.aws/nlb` is needed when the controller's Service mutator webhook is off; with it on, the webhook sets the class.
 
 ### Probes and TLS
 
@@ -346,7 +379,7 @@ In per-pod mode the chart renders:
 | Ingress | `<fullname>-relay` | When `ingress.enabled`: one rule per pod, for that pod's hostname and path `/relay`. `ingress.hosts` is ignored; `className`, `annotations` and `tls` apply |
 | PodDisruptionBudget | `<fullname>-relay` | `maxUnavailable: 1` when `replicaCount` is above 1; `podDisruptionBudget.enabled: false` turns it off |
 
-The shared `<fullname>-relay` Service is not rendered in per-pod mode, so a ServiceMonitor scrapes each pod once through its own Service. Update anything outside the chart that targets it, such as your own routes.
+The shared `<fullname>-relay` Service is not rendered in per-pod mode. Metrics go through the one `<fullname>-relay-metrics` Service, which selects every relay pod, so a ServiceMonitor scrapes each pod once. Update anything outside the chart that targets it, such as your own routes.
 
 Management advertises every pod's address: `backend.split.management.config.relay.addresses` is replaced by the template rendered for ordinals `0` to `replicaCount - 1`. A client connects to the first relay that answers as its home relay, and dials a peer's relay when it differs from its own. When management runs in another release, set its `addresses` to the same list yourself.
 

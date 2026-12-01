@@ -57,6 +57,9 @@ metadata:
   {{- end }}
 spec:
   type: {{ $values.service.type }}
+  {{- with $values.service.loadBalancerClass }}
+  loadBalancerClass: {{ . }}
+  {{- end }}
   ports:
     - name: http
       port: {{ $values.service.port }}
@@ -75,18 +78,6 @@ spec:
       targetPort: stun-{{ . }}
       protocol: UDP
     {{- end }}
-    {{- end }}
-    {{- if $values.config.metrics.enabled }}
-    - name: metrics
-      port: {{ $values.config.metrics.port }}
-      targetPort: metrics
-      protocol: TCP
-    {{- end }}
-    {{- if $values.config.health.enabled }}
-    - name: health
-      port: {{ $values.config.health.port }}
-      targetPort: health
-      protocol: TCP
     {{- end }}
   selector:
     {{- include "netbird.selectorLabels" (dict "root" .root "component" "relay") | nindent 4 }}
