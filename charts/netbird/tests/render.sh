@@ -366,14 +366,17 @@ test "$a" != "$c" || { echo "FAIL: want the config checksum to follow the config
 
 # 38. The install notes warn while management trusts X-Forwarded-For from every client, until trustedPeers names someone.
 notes() {
-  local copy; copy="$(mktemp -d)"; cp -R "$chart/." "$copy"; cp "$copy/templates/NOTES.txt" "$copy/notes-source.txt"
+  local copy out status; copy="$(mktemp -d)"; cp -R "$chart/." "$copy"; cp "$copy/templates/NOTES.txt" "$copy/notes-source.txt"
   printf '%s\n' 'apiVersion: v1' 'kind: ConfigMap' 'metadata: {name: notes}' 'data:' '  notes: {{ tpl (.Files.Get "notes-source.txt") . | quote }}' > "$copy/templates/notes-test.yaml"
-  helm template t "$copy" --namespace netbird "$@" --show-only templates/notes-test.yaml; rm -rf "$copy"
+  out="$(helm template t "$copy" --namespace netbird "$@" --show-only templates/notes-test.yaml)"; status=$?
+  rm -rf "$copy"; printf '%s\n' "$out"; return "$status"
 }
-has "trustedPeers is empty" "$(notes "${required[@]}")"
-lacks "trustedPeers is empty" "$(notes "${required[@]}" --set 'backend.split.management.config.reverseProxy.trustedPeers={10.244.0.0/16}')"
-lacks "trustedPeers is empty" "$(notes "${required[@]}" --set 'backend.split.management.config.reverseProxy.trustedPeers={0.0.0.0/0,::/0}')"
-lacks "trustedPeers is empty" "$(notes "${required[@]}" --set backend.split.management.enabled=false)"
+# A render that fails must not pass for one without the warning.
+warns() { local out; out="$(notes "${required[@]}" "$@")" || { echo "FAIL: notes did not render: $*" >&2; exit 1; }; printf '%s\n' "$out"; }
+has "trustedPeers is empty" "$(warns)"
+out="$(warns --set 'backend.split.management.config.reverseProxy.trustedPeers={10.244.0.0/16}')" || exit 1; lacks "trustedPeers is empty" "$out"
+out="$(warns --set 'backend.split.management.config.reverseProxy.trustedPeers={0.0.0.0/0,::/0}')" || exit 1; lacks "trustedPeers is empty" "$out"
+out="$(warns --set backend.split.management.enabled=false)" || exit 1; lacks "trustedPeers is empty" "$out"
 has '"10.244.0.0/16"' "$(render "${required[@]}" --set 'backend.split.management.config.reverseProxy.trustedPeers={10.244.0.0/16}' --show-only templates/split/management/configmap.yaml)"
 
 echo "render checks passed"
