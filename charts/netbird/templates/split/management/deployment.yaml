@@ -152,26 +152,10 @@ spec:
           livenessProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- /* Management opens its port only once it has started. With the embedded IdP, the readiness probe also completes a request, over HTTPS when management serves TLS itself (a flag in command or args, or HttpConfig), so a TLS port logs no failed handshake. */}}
-          {{- $tls := false }}
-          {{- range concat (default list $values.container.cmd.command) (default list $values.container.cmd.args) }}
-          {{- if or (hasPrefix "--cert-file" (toString .)) (hasPrefix "--letsencrypt-domain" (toString .)) }}{{- $tls = true }}{{- end }}
-          {{- end }}
-          {{- $httpConfig := default dict $values.config.HttpConfig }}
-          {{- if or $httpConfig.CertFile $httpConfig.LetsEncryptDomain }}{{- $tls = true }}{{- end }}
-          {{- $readiness := dict "initialDelaySeconds" 5 "periodSeconds" 5 "tcpSocket" (dict "port" "http") }}
-          {{- if and (not $values.overrideConfig) $values.config.embeddedIdp.enabled }}
-          {{- $get := dict "path" "/oauth2/.well-known/openid-configuration" "port" "http" }}
-          {{- if $tls }}{{- $_ := set $get "scheme" "HTTPS" }}{{- end }}
-          {{- $readiness = dict "initialDelaySeconds" 5 "periodSeconds" 5 "httpGet" $get }}
-          {{- end }}
-          {{- /* A probe with its own handler replaces the default; one with timing fields only is merged over it. */}}
-          {{- $user := default dict $values.readinessProbe }}
-          {{- $handler := false }}
-          {{- range list "httpGet" "tcpSocket" "exec" "grpc" }}{{- if hasKey $user . }}{{- $handler = true }}{{- end }}{{- end }}
-          {{- if $handler }}{{- $readiness = $user }}{{- else }}{{- $readiness = merge (deepCopy $user) $readiness }}{{- end }}
+          {{- with $values.readinessProbe }}
           readinessProbe:
-            {{- toYaml $readiness | nindent 12 }}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           resources:
             {{- toYaml $values.resources | nindent 12 }}
           volumeMounts:

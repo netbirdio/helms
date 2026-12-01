@@ -335,9 +335,26 @@ backend:
 
 ### Probes and TLS
 
-Management opens its port only once it has started: its store, the IdP and its gRPC server are ready by then. Its readiness probe, when `readinessProbe` is left empty, checks for that: with the embedded IdP, an HTTP GET of `/oauth2/.well-known/openid-configuration` on the `http` port, and otherwise a TCP connection to it. The GET goes over HTTPS when management serves TLS itself, which the chart reads from `--cert-file` or `--letsencrypt-domain` in `container.cmd`, or from `config.HttpConfig`; the kubelet does not verify the certificate. A probe with its own handler replaces the default, and one with timing fields only, such as `periodSeconds`, is merged over it. The other probes open a TCP connection to the component's main port.
+The default probes open a TCP connection to each component's main port. For management that is also a readiness check: it opens its port only once it has started, with its store, the IdP and its gRPC server ready.
 
-When a component serves TLS itself, every TCP probe ends in a closed handshake, which the Go HTTP server logs as `TLS handshake error ... EOF`. The lines are harmless. Management's default readiness probe with the embedded IdP avoids them. For its liveness probe, point it at the `metrics` port, which every component serves over plain HTTP:
+With the embedded IdP, management's readiness probe can instead request the IdP's discovery document, which checks that the server answers. A probe you set is merged into the default, so set `tcpSocket: null` to leave one handler:
+
+```yaml
+backend:
+  split:
+    management:
+      readinessProbe:
+        tcpSocket: null
+        httpGet:
+          path: /oauth2/.well-known/openid-configuration
+          port: http
+```
+
+When a component serves TLS itself, every TCP probe ends in a closed handshake, which the Go HTTP server logs as `TLS handshake error ... EOF`. The lines are harmless. To avoid them:
+
+- **Management with a static certificate** (`--cert-file`, or `httpConfig.certFile`) and the embedded IdP: the request above with `scheme: HTTPS` under `httpGet`. It completes the handshake; the kubelet does not verify the certificate.
+- **Management with Let's Encrypt** (`--letsencrypt-domain`, or `httpConfig.letsEncryptDomain`): keep the TCP readiness probe. The kubelet connects to the pod's address and sends no server name, which the automatic certificate manager refuses, so an HTTPS probe never passes.
+- **Liveness, and signal's probes:** the `metrics` port, which every component serves over plain HTTP. The probe then checks that the process is up, not that its main port accepts connections; management serves metrics before its API, so a readiness probe there turns ready a little early.
 
 ```yaml
 backend:
@@ -348,7 +365,7 @@ backend:
           port: metrics
 ```
 
-For signal, and for management without the embedded IdP, point both probes at `metrics`. They then check that the process is up, not that its main port accepts connections: management serves metrics before its API, so during startup it can receive traffic a little before the API answers. The relay's `/health` endpoint is not a probe target: it dials the relay's public address, so a load balancer or DNS outage would fail it.
+The relay's `/health` endpoint is not a probe target: it dials the relay's public address, so a load balancer or DNS outage would fail it.
 
 ## Multiple relays
 

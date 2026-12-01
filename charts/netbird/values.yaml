@@ -250,14 +250,14 @@ backend:
         tcpSocket:
           port: http
 
-      # Empty picks the default: with the embedded IdP, an HTTP GET of
-      # /oauth2/.well-known/openid-configuration (over HTTPS when management
-      # serves TLS itself, through --cert-file or --letsencrypt-domain in
-      # container.cmd, or HttpConfig in config); otherwise a TCP connection to
-      # the http port. Management opens that port only once it has started.
-      # A probe with a handler replaces the default; timing fields alone are
-      # merged over it.
-      readinessProbe: {}
+      # Management opens its port only once it has started, so a TCP connection
+      # to it is a readiness check. For an HTTP check through the embedded IdP,
+      # see "Probes and TLS" in docs/configuration.md.
+      readinessProbe:
+        initialDelaySeconds: 5
+        periodSeconds: 5
+        tcpSocket:
+          port: http
 
       volumeMounts: []
       volumes: []

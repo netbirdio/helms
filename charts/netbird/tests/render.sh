@@ -469,23 +469,12 @@ fails_with "activityEventStore.engine: sqlite cannot be used with ha.enabled" "$
 fails_with "activityEventStore.engine must be empty, sqlite or postgres" "${required[@]}" --set backend.split.management.activityEventStore.engine=mysql
 fails_with "activityEventStore.engine needs the config the chart generates" "${required[@]}" --set backend.split.management.activityEventStore.engine=sqlite --set-string backend.split.management.overrideConfig='{}'
 
-# 41. Management's readiness: an HTTP GET of the embedded IdP's discovery document, a TCP check without it, and a probe you set replaces either.
+# 41. Management's readiness is a TCP check by default; a request to the embedded IdP replaces it with tcpSocket: null, keeping one handler.
 probe() { render "${required[@]}" "$@" --show-only templates/split/management/deployment.yaml | awk '/readinessProbe:/{p=1;next} p&&/^          [a-z]/{exit} p'; }
-out="$(probe)"
-has "path: /oauth2/.well-known/openid-configuration" "$out"; has "port: http" "$out"; lacks "tcpSocket" "$out"; lacks "scheme" "$out"
-out="$(probe --set backend.split.management.config.embeddedIdp.enabled=false)"
-has "tcpSocket" "$out"; lacks "httpGet" "$out"
-out="$(probe --set backend.split.management.readinessProbe.tcpSocket.port=metrics)"
-has "port: metrics" "$out"; lacks "httpGet" "$out"
-# Management serving TLS itself gets the HTTPS request; timing fields alone are merged over the default.
-has "scheme: HTTPS" "$(probe --set 'backend.split.management.container.cmd.args={--cert-file=/c/tls.crt,--cert-key=/c/tls.key}')"
-has "scheme: HTTPS" "$(probe --set 'backend.split.management.container.cmd.args={--letsencrypt-domain,api.example.com}')"
-has "scheme: HTTPS" "$(probe --set backend.split.management.config.HttpConfig.CertFile=/c/tls.crt)"
-out="$(probe --set backend.split.management.readinessProbe.periodSeconds=15)"
-has "periodSeconds: 15" "$out"; has "path: /oauth2/.well-known/openid-configuration" "$out"
-out="$(probe --set backend.split.management.readinessProbe.periodSeconds=15 --set backend.split.management.config.embeddedIdp.enabled=false)"
-has "periodSeconds: 15" "$out"; has "tcpSocket" "$out"
-has "scheme: HTTPS" "$(render --values "$chart/examples/openshift/values.yaml" --api-versions security.openshift.io/v1 --show-only templates/split/management/deployment.yaml)"
+out="$(probe)"; has "tcpSocket" "$out"; lacks "httpGet" "$out"
+out="$(probe --set backend.split.management.readinessProbe.periodSeconds=15)"; has "periodSeconds: 15" "$out"; has "tcpSocket" "$out"
+out="$(render --values "$chart/examples/openshift/values.yaml" --api-versions security.openshift.io/v1 --show-only templates/split/management/deployment.yaml | awk '/readinessProbe:/{p=1;next} p&&/^          [a-z]/{exit} p')"
+has "scheme: HTTPS" "$out"; has "path: /oauth2/.well-known/openid-configuration" "$out"; lacks "tcpSocket" "$out"
 
 # 42. Values from a chart without the HA blocks (helm upgrade --reuse-values) render, HA off and budgets on.
 old=(--set ha=null --set backend.split.management.podDisruptionBudget=null --set backend.split.signal.podDisruptionBudget=null --set backend.split.management.activityEventStore=null --set backend.split.management.readinessProbe=null)
