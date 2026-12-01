@@ -142,6 +142,21 @@ entries:
     - https://github.com/netbirdio/helms/releases/download/helm-v0.1.8/kubernetes-operator-0.1.8.tgz
     version: 0.1.8
   netbird:
+  - annotations:
+      charts.openshift.io/name: NetBird
+      charts.openshift.io/provider: NetBird GmbH
+    apiVersion: v2
+    appVersion: 0.82.0
+    created: "2026-12-01T09:52:40.268142437Z"
+    description: NetBird VPN management platform
+    digest: 8dd2449919429cb3f82362ed1069c85d0ffed737381c7f853dee63779c89ab16
+    icon: https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/kuu5tm1wt09ztp6ctlag
+    kubeVersion: '>=1.24.0-0'
+    name: netbird
+    type: application
+    urls:
+    - https://github.com/netbirdio/helms/releases/download/netbird-v2.0.0-rc.2/netbird-2.0.0-rc.2.tgz
+    version: 2.0.0-rc.2
   - apiVersion: v2
     appVersion: 0.82.0
     created: "2026-11-05T13:10:32.120021121Z"
@@ -224,4 +239,4 @@ entries:
     urls:
     - https://github.com/netbirdio/helms/releases/download/helm-v0.1.0/netbird-operator-config-0.1.0.tgz
     version: 0.1.0
-generated: "2026-11-05T15:22:58.476971426Z"
+generated: "2026-12-01T09:52:40.266215119Z"
