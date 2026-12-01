@@ -148,10 +148,16 @@ spec:
           livenessProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with $values.readinessProbe }}
-          readinessProbe:
-            {{- toYaml . | nindent 12 }}
+          {{- /* Management opens its port only once it has started. With the embedded IdP, the readiness probe also completes a request, which a TLS port answers without logging a failed handshake. */}}
+          {{- $readiness := $values.readinessProbe }}
+          {{- if not $readiness }}
+          {{- $readiness = dict "initialDelaySeconds" 5 "periodSeconds" 5 "tcpSocket" (dict "port" "http") }}
+          {{- if and (not $values.overrideConfig) $values.config.embeddedIdp.enabled }}
+          {{- $readiness = dict "initialDelaySeconds" 5 "periodSeconds" 5 "httpGet" (dict "path" "/oauth2/.well-known/openid-configuration" "port" "http") }}
           {{- end }}
+          {{- end }}
+          readinessProbe:
+            {{- toYaml $readiness | nindent 12 }}
           resources:
             {{- toYaml $values.resources | nindent 12 }}
           volumeMounts:

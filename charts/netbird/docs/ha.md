@@ -96,7 +96,7 @@ Management's gRPC and HTTP and signal's gRPC go through your ingress or load bal
 - **Rollouts drop connections.** Peers on a replaced management or signal pod reconnect to another replica; management does not drain its gRPC streams first.
 - **Every management replica runs the IdP and EDR syncs.**
 - **Traffic flow** (a receiver and an enricher next to each management replica) is not part of the chart.
-- **Not yet in the chart:** a management readiness probe on `/oauth2/.well-known/openid-configuration`.
+- **Readiness without the embedded IdP:** management's readiness probe is a TCP connection; with the embedded IdP it requests `/oauth2/.well-known/openid-configuration` (see [Probes and TLS](configuration.md#probes-and-tls)).
 
 ## Turn HA on for a running release
 
