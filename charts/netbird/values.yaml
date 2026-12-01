@@ -278,8 +278,14 @@ backend:
           # References a key in a Secret in this component's namespace. Mutually exclusive with password.
           passwordRef: {}
         reverseProxy:
+          # With more than one proxy in front of management: the proxies whose
+          # X-Forwarded-For entries are skipped to find the client.
           trustedHTTPProxies: []
           trustedHTTPProxiesCount: 0
+          # The addresses management takes X-Forwarded-For from: the proxy in
+          # front of it, e.g. the ingress controller's pods. Empty trusts every
+          # client, so any client can choose its own address. See "Client
+          # addresses behind a proxy" in docs/installation.md.
           trustedPeers: []
           accessLogRetentionDays: 0
           accessLogCleanupIntervalHours: 0
