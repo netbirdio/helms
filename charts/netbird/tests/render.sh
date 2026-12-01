@@ -291,4 +291,13 @@ has "- --cert-file=/certs/tls.crt" "$out"; has "- --cert-key=/certs/tls.key" "$o
 for i in 0 1 2; do has "host: \"netbird-relay-$i.apps.example.com\"" "$out"; done
 has "route.openshift.io/termination: edge" "$out"; lacks "runAsUser" "$out"
 
+# 33. Relay QUIC and STUN on the relay Service: TCP and UDP on one port, STUN beside them; QUIC needs relay TLS.
+quic=(--set backend.split.relay.service.quic=true --set backend.split.relay.config.tls.certFile=/c/tls.crt --set backend.split.relay.config.tls.keyFile=/c/tls.key)
+out="$(render "${required[@]}" "${quic[@]}" --set backend.split.relay.service.stun=true --set backend.split.relay.config.stun.enabled=true --show-only templates/split/relay/service.yaml)"
+has "name: quic" "$out"; has "protocol: UDP" "$out"; has "name: stun-3478" "$out"
+has "protocol: UDP" "$(render "${required[@]}" "${quic[@]}" --show-only templates/split/relay/workload.yaml)"
+lacks "stun-3478" "$(render "${required[@]}" --set backend.split.relay.service.stun=true --show-only templates/split/relay/service.yaml)"
+fails_with "backend.split.relay.service.quic needs relay TLS" "${required[@]}" --set backend.split.relay.service.quic=true
+lacks "name: quic" "$(render "${required[@]}" --show-only templates/split/relay/service.yaml)"
+
 echo "render checks passed"

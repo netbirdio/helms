@@ -65,4 +65,4 @@ For the enterprise edition, also set `--set edition=enterprise`. See [Enterprise
 - `routes.yaml` names the Services `netbird-management` and `netbird-signal`. These names come from `fullnameOverride: netbird`. If you change `fullnameOverride`, change the Service names in `routes.yaml` to match.
 - The relays run in per-pod mode with three replicas, and each pod gets its own hostname. Change `replicaCount` to run more or fewer relays. The Routes follow.
 - The relays carry traffic over WebSocket only. QUIC needs UDP to the relay pods, and the router carries TCP only.
-- The management and signal liveness probes open plain TCP connections, so their logs show `TLS handshake error ... EOF` lines. These lines are harmless.
+- Management and signal probe their plain-HTTP metrics port, because a TCP probe on a TLS port logs a handshake error each time. See "Probes and TLS" in [`docs/configuration.md`](../../docs/configuration.md#probes-and-tls).

@@ -62,6 +62,20 @@ spec:
       port: {{ $values.service.port }}
       targetPort: http
       protocol: TCP
+    {{- if $values.service.quic }}
+    - name: quic
+      port: {{ $values.service.port }}
+      targetPort: quic
+      protocol: UDP
+    {{- end }}
+    {{- if and $values.service.stun $values.config.stun.enabled }}
+    {{- range $values.config.stun.ports }}
+    - name: stun-{{ . }}
+      port: {{ . }}
+      targetPort: stun-{{ . }}
+      protocol: UDP
+    {{- end }}
+    {{- end }}
     {{- if $values.config.metrics.enabled }}
     - name: metrics
       port: {{ $values.config.metrics.port }}

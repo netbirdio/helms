@@ -48,6 +48,14 @@ backend:
         - name: tls
           mountPath: /certs
           readOnly: true
+      # Probe the plain-HTTP metrics port: a TCP probe on the TLS port logs a
+      # handshake error each time. See "Probes and TLS" in docs/configuration.md.
+      livenessProbe:
+        tcpSocket:
+          port: metrics
+      readinessProbe:
+        tcpSocket:
+          port: metrics
       config:
         signal:
           proto: https
@@ -78,6 +86,14 @@ backend:
         - name: tls
           mountPath: /certs
           readOnly: true
+      # Probe the plain-HTTP metrics port: a TCP probe on the TLS port logs a
+      # handshake error each time. See "Probes and TLS" in docs/configuration.md.
+      livenessProbe:
+        tcpSocket:
+          port: metrics
+      readinessProbe:
+        tcpSocket:
+          port: metrics
 
     relay:
       # One Route per relay pod; see "Relay per-pod mode" in docs/configuration.md.

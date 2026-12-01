@@ -262,6 +262,56 @@ For a `NodePort` STUN Service, `backend.split.relay.stunService.nodePorts` fixes
 
 HTTP and gRPC ingresses are separate because ingress controllers often require different upstream protocol settings. Kubernetes Ingress does not expose UDP; enable both relay `config.stun.enabled` and `stunService.enabled`, then choose a suitable `LoadBalancer` or `NodePort` when clients need the chart's STUN endpoint.
 
+### One load balancer for the relay
+
+Peers reach the relay over WebSocket on TCP and, when the relay serves its own TLS, over QUIC on UDP at the same port. `relay.service.quic: true` adds that UDP port to the relay Service, and `relay.service.stun: true` adds the STUN ports, so one `LoadBalancer` and one address carry all three:
+
+```yaml
+backend:
+  split:
+    relay:
+      config:
+        exposedAddress: rels://relay.netbird.example.com:443
+        tls:
+          certFile: /certs/tls.crt
+          keyFile: /certs/tls.key
+        stun:
+          enabled: true
+      service:
+        type: LoadBalancer
+        port: 443
+        quic: true
+        stun: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: relay-tls
+      volumeMounts:
+        - name: tls
+          mountPath: /certs
+          readOnly: true
+```
+
+That Service exposes TCP 443, UDP 443 and UDP 3478. Leave `stunService.enabled` false, or STUN is exposed twice. `quic` fails the render without `config.tls` or `config.letsencrypt`, because the relay starts no QUIC listener without TLS. A Service that mixes TCP and UDP needs Kubernetes 1.26 or later and a load balancer that supports it. In per-pod mode each pod's Service gets the same ports.
+
+### Probes and TLS
+
+The default probes open a TCP connection to each component's main port. When a component serves TLS itself, every probe ends in a closed handshake, which the Go HTTP server logs as `TLS handshake error ... EOF`. The lines are harmless. To silence them, point both probes at the `metrics` port, which every component serves over plain HTTP:
+
+```yaml
+backend:
+  split:
+    management:
+      livenessProbe:
+        tcpSocket:
+          port: metrics
+      readinessProbe:
+        tcpSocket:
+          port: metrics
+```
+
+The probes then check that the process is up, not that its main port accepts connections. Management serves metrics before its API, so during startup it can receive traffic a little before the API answers. The relay's `/health` endpoint is not a probe target: it dials the relay's public address, so a load balancer or DNS outage would fail it.
+
 ## Multiple relays
 
 A relay only forwards traffic between peers connected to the same relay process. When several relay pods share one address, two peers can land on different pods and never reach each other, so the render fails when `backend.split.relay.replicaCount` is above 1 and `config.exposedAddressTemplate` is unset.
