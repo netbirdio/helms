@@ -8,8 +8,9 @@
   "value" $auth.clientSecret
   "path" "dashboard.config.auth.clientSecretRef"
 ) -}}
-{{- /* Empty redirects follow the IdP: the embedded IdP serves /nb-auth, external IdPs use the dashboard defaults. */ -}}
-{{- $embedded := .Values.backend.split.management.config.embeddedIdp.enabled -}}
+{{- /* Empty redirects follow the IdP: the embedded IdP serves /nb-auth, external IdPs use the dashboard defaults. Management's flag decides only when management is in this release. */ -}}
+{{- $management := .Values.backend.split.management -}}
+{{- $embedded := and $management.enabled $management.config.embeddedIdp.enabled -}}
 {{- $redirectUri := default (ternary "/nb-auth" "" $embedded) $auth.redirectUri -}}
 {{- $silentRedirectUri := default (ternary "/nb-silent-auth" "" $embedded) $auth.silentRedirectUri -}}
 {{- $generated := dict

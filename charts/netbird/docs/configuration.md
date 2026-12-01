@@ -39,7 +39,7 @@ When `embeddedIdp.enabled` is `false`, the chart omits the `embeddedIdp` block f
 
 ### Dashboard redirect URIs
 
-`dashboard.config.auth.redirectUri` and `silentRedirectUri` are empty by default. With the embedded IdP enabled the chart then sets `/nb-auth` and `/nb-silent-auth`; otherwise the dashboard uses `/#callback` and `/#silent-callback`, which external identity providers expect. Set them explicitly to override either default.
+`dashboard.config.auth.redirectUri` and `silentRedirectUri` are empty by default. When management is enabled in the same release with the embedded IdP, the chart then sets `/nb-auth` and `/nb-silent-auth`; otherwise the dashboard uses `/#callback` and `/#silent-callback`, which external identity providers expect. A dashboard released apart from a management that runs the embedded IdP sets them explicitly. Set them explicitly to override either default.
 
 ### Components and namespaces
 

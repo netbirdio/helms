@@ -90,6 +90,8 @@ out="$(render "${required[@]}" --show-only templates/dashboard/deployment.yaml)"
 has '/nb-silent-auth' "$out"
 out="$(render "${required[@]:0:2}" "${required[@]:4:2}" --set backend.split.management.config.embeddedIdp.enabled=false --show-only templates/dashboard/deployment.yaml)"
 lacks '/nb-auth' "$out"
+# A dashboard released without management uses the dashboard defaults, whatever management's IdP flag says.
+lacks '/nb-auth' "$(render --set dashboard.config.api.httpEndpoint=https://netbird.example.com --set backend.split.management.enabled=false --set backend.split.signal.enabled=false --set backend.split.relay.enabled=false --show-only templates/dashboard/deployment.yaml)"
 
 # 13. postgres needs a DSN, served from a Secret; mysql is rejected.
 fails_with "storeConfig.dsnRef is required" "${required[@]}" --set backend.split.management.config.storeConfig.engine=postgres
