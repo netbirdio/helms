@@ -424,7 +424,9 @@ for c in management signal; do
 done
 custom="$(render "${required[@]}" "${ha[@]}" --set 'backend.split.management.topologySpreadConstraints[0].topologyKey=example.com/rack' --set 'backend.split.management.topologySpreadConstraints[0].maxSkew=2' --set 'backend.split.management.topologySpreadConstraints[0].whenUnsatisfiable=DoNotSchedule' --show-only templates/split/management/deployment.yaml)"
 has "topologyKey: example.com/rack" "$custom"; lacks "topologyKey: topology.kubernetes.io/zone" "$custom"
-lacks "kind: PodDisruptionBudget" "$(render "${required[@]}" "${ha[@]}" --set backend.split.signal.podDisruptionBudget.enabled=false --show-only templates/split/signal/pdb.yaml 2>/dev/null || true)"
+out="$(render "${required[@]}" "${ha[@]}" --set backend.split.signal.podDisruptionBudget.enabled=false)"
+pdbs="$(awk '/^kind: PodDisruptionBudget/,/^---/' <<<"$out")"
+lacks "name: t-netbird-signal" "$pdbs"; has "name: t-netbird-management" "$pdbs"
 single="$(render "${required[@]}")"
 lacks "topologySpreadConstraints" "$(render "${required[@]}" --show-only templates/split/management/deployment.yaml)"
 lacks "name: t-netbird-management" "$(awk '/^kind: PodDisruptionBudget/,/^---/' <<<"$single")"
@@ -475,6 +477,28 @@ out="$(probe --set backend.split.management.config.embeddedIdp.enabled=false)"
 has "tcpSocket" "$out"; lacks "httpGet" "$out"
 out="$(probe --set backend.split.management.readinessProbe.tcpSocket.port=metrics)"
 has "port: metrics" "$out"; lacks "httpGet" "$out"
+# Management serving TLS itself gets the HTTPS request; timing fields alone are merged over the default.
+has "scheme: HTTPS" "$(probe --set 'backend.split.management.container.cmd.args={--cert-file=/c/tls.crt,--cert-key=/c/tls.key}')"
+has "scheme: HTTPS" "$(probe --set 'backend.split.management.container.cmd.args={--letsencrypt-domain,api.example.com}')"
+has "scheme: HTTPS" "$(probe --set backend.split.management.config.HttpConfig.CertFile=/c/tls.crt)"
+out="$(probe --set backend.split.management.readinessProbe.periodSeconds=15)"
+has "periodSeconds: 15" "$out"; has "path: /oauth2/.well-known/openid-configuration" "$out"
+out="$(probe --set backend.split.management.readinessProbe.periodSeconds=15 --set backend.split.management.config.embeddedIdp.enabled=false)"
+has "periodSeconds: 15" "$out"; has "tcpSocket" "$out"
 has "scheme: HTTPS" "$(render --values "$chart/examples/openshift/values.yaml" --api-versions security.openshift.io/v1 --show-only templates/split/management/deployment.yaml)"
+
+# 42. Values from a chart without the HA blocks (helm upgrade --reuse-values) render, HA off and budgets on.
+old=(--set ha=null --set backend.split.management.podDisruptionBudget=null --set backend.split.signal.podDisruptionBudget=null --set backend.split.management.activityEventStore=null --set backend.split.management.readinessProbe=null)
+render "${required[@]}" "${old[@]}" >/dev/null
+render "${required[@]}" "${enterprise[@]}" "${old[@]}" >/dev/null
+# Changing an inline HA URL rolls management; HA by reference, or no HA, leaves the checksum as it was.
+sum() { render "${required[@]}" "$@" --show-only templates/split/management/deployment.yaml | grep "checksum/credentials"; }
+inline=(--set ha.redis.urlRef=null --set ha.nats.urlsRef=null --set "ha.nats.urls={nats://a:4222}")
+test "$(sum "${ha[@]}" "${inline[@]}" --set ha.redis.url=redis://:one@r:6379)" != "$(sum "${ha[@]}" "${inline[@]}" --set ha.redis.url=redis://:two@r:6379)" || { echo "FAIL: an inline Redis URL change must roll management"; exit 1; }
+test "$(sum)" = "$(sum --set ha.redis.url=redis://ignored)" || { echo "FAIL: the checksum must not change while ha is off and nothing is inline"; exit 1; }
+# A NETBIRD_CLOUD_POSTGRES_DSN of your own replaces the chart's, for an integrations database apart.
+own="$(render "${required[@]}" "${enterprise[@]}" "${pg[@]}" --set backend.split.management.envFromSecret.NETBIRD_CLOUD_POSTGRES_DSN=integrations/dsn --show-only templates/split/management/deployment.yaml)"
+test "$(grep -c "name: NETBIRD_CLOUD_POSTGRES_DSN" <<<"$own")" = 1 || { echo "FAIL: want one NETBIRD_CLOUD_POSTGRES_DSN, yours"; exit 1; }
+grep -A4 "name: NETBIRD_CLOUD_POSTGRES_DSN" <<<"$own" | grep -qF "name: integrations" || { echo "FAIL: your NETBIRD_CLOUD_POSTGRES_DSN must win"; exit 1; }
 
 echo "render checks passed"

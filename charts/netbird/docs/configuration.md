@@ -335,9 +335,9 @@ backend:
 
 ### Probes and TLS
 
-Management opens its port only once it has started: its store, the IdP and its gRPC server are ready by then. Its readiness probe, when `readinessProbe` is left empty, checks for that: with the embedded IdP, an HTTP GET of `/oauth2/.well-known/openid-configuration` on the `http` port, and otherwise a TCP connection to it. A probe you set replaces the default. The other probes open a TCP connection to the component's main port.
+Management opens its port only once it has started: its store, the IdP and its gRPC server are ready by then. Its readiness probe, when `readinessProbe` is left empty, checks for that: with the embedded IdP, an HTTP GET of `/oauth2/.well-known/openid-configuration` on the `http` port, and otherwise a TCP connection to it. The GET goes over HTTPS when management serves TLS itself, which the chart reads from `--cert-file` or `--letsencrypt-domain` in `container.cmd`, or from `config.HttpConfig`; the kubelet does not verify the certificate. A probe with its own handler replaces the default, and one with timing fields only, such as `periodSeconds`, is merged over it. The other probes open a TCP connection to the component's main port.
 
-When a component serves TLS itself, every TCP probe ends in a closed handshake, which the Go HTTP server logs as `TLS handshake error ... EOF`. The lines are harmless. For management with the embedded IdP, make the readiness probe the same HTTP GET over HTTPS, which completes the handshake (the kubelet does not verify the certificate), and point the liveness probe at the `metrics` port, which every component serves over plain HTTP:
+When a component serves TLS itself, every TCP probe ends in a closed handshake, which the Go HTTP server logs as `TLS handshake error ... EOF`. The lines are harmless. Management's default readiness probe with the embedded IdP avoids them. For its liveness probe, point it at the `metrics` port, which every component serves over plain HTTP:
 
 ```yaml
 backend:
@@ -346,11 +346,6 @@ backend:
       livenessProbe:
         tcpSocket:
           port: metrics
-      readinessProbe:
-        httpGet:
-          path: /oauth2/.well-known/openid-configuration
-          port: http
-          scheme: HTTPS
 ```
 
 For signal, and for management without the embedded IdP, point both probes at `metrics`. They then check that the process is up, not that its main port accepts connections: management serves metrics before its API, so during startup it can receive traffic a little before the API answers. The relay's `/health` endpoint is not a probe target: it dials the relay's public address, so a load balancer or DNS outage would fail it.

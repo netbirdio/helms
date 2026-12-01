@@ -251,10 +251,12 @@ backend:
           port: http
 
       # Empty picks the default: with the embedded IdP, an HTTP GET of
-      # /oauth2/.well-known/openid-configuration; otherwise a TCP connection to
+      # /oauth2/.well-known/openid-configuration (over HTTPS when management
+      # serves TLS itself, through --cert-file or --letsencrypt-domain in
+      # container.cmd, or HttpConfig in config); otherwise a TCP connection to
       # the http port. Management opens that port only once it has started.
-      # A probe set here replaces the default. When management serves TLS
-      # itself, set the HTTP GET with scheme: HTTPS (see docs/configuration.md).
+      # A probe with a handler replaces the default; timing fields alone are
+      # merged over it.
       readinessProbe: {}
 
       volumeMounts: []

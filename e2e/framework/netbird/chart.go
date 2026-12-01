@@ -170,6 +170,19 @@ func (e *Env) WaitDeploymentImage(ctx context.Context, name, image string) error
 	return e.Cluster.WaitDeploymentImage(ctx, Namespace, name, image)
 }
 
+// DeploymentReplicas returns the replicas one of the chart's Deployments asks
+// for.
+func (e *Env) DeploymentReplicas(ctx context.Context, name string) (int32, error) {
+	d, err := e.Cluster.Kube.AppsV1().Deployments(Namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return 0, err
+	}
+	if d.Spec.Replicas == nil {
+		return 1, nil
+	}
+	return *d.Spec.Replicas, nil
+}
+
 // ManagementLogs returns the logs of management's pods.
 func (e *Env) ManagementLogs(ctx context.Context) (string, error) {
 	return e.Cluster.Logs(ctx, Namespace, managementSelector)

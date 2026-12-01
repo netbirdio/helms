@@ -114,15 +114,20 @@ chart-managed credentials Secret under key, with data (default value).
 {{- $storeDSN := dict "key" "store-dsn" "value" $store.dsn "ref" $store.dsnRef "path" (printf "%s.storeConfig.dsnRef" $base) -}}
 {{- $entries = append $entries (merge (dict "env" (printf "NB_STORE_ENGINE_%s_DSN" (upper $store.engine))) $storeDSN) -}}
 {{- if eq (include "netbird.edition" .) "enterprise" -}}
-{{- /* The enterprise integrations store shares the database, as the combined server does. */ -}}
+{{- /* The enterprise integrations store shares the database, as the combined server does, unless the variable is set in env, envRaw or envFromSecret, for a database of its own. */ -}}
+{{- $management := .Values.backend.split.management -}}
+{{- $userEnv := concat (keys (default dict $management.env)) (keys (default dict $management.envFromSecret)) -}}
+{{- range (default list $management.envRaw) -}}{{- $userEnv = append $userEnv .name -}}{{- end -}}
+{{- if not (has "NETBIRD_CLOUD_POSTGRES_DSN" $userEnv) -}}
 {{- $entries = append $entries (merge (dict "env" "NETBIRD_CLOUD_POSTGRES_DSN") $storeDSN) -}}
+{{- end -}}
 {{- end -}}
 {{- if eq (include "netbird.management.activityEventEngine" .) "postgres" -}}
 {{- /* Activity events too, instead of SQLite in the data directory. */ -}}
 {{- $entries = append $entries (merge (dict "env" "NB_ACTIVITY_EVENT_POSTGRES_DSN") $storeDSN) -}}
 {{- end -}}
 {{- end -}}
-{{- with .Values.ha -}}
+{{- with (include "netbird.ha" . | fromJson) -}}
 {{- if .enabled -}}
 {{- include "netbird.requireSecret" (dict "value" .redis.url "ref" .redis.urlRef "path" "ha.redis.url") -}}
 {{- $entries = append $entries (dict "env" "NB_CACHE_REDIS_ADDRESS" "key" "ha-redis-url" "value" .redis.url "ref" .redis.urlRef "path" "ha.redis.urlRef") -}}
@@ -183,17 +188,18 @@ Context: root.
 */}}
 {{- define "netbird.management.activityEventEngine" -}}
 {{- $values := .Values.backend.split.management -}}
+{{- $ha := include "netbird.ha" . | fromJson -}}
 {{- $engine := toString (default "" (default dict $values.activityEventStore).engine) -}}
 {{- if not (has $engine (list "" "sqlite" "postgres")) -}}
 {{- fail (printf "backend.split.management.activityEventStore.engine must be empty, sqlite or postgres, got %q" $engine) -}}
 {{- end -}}
-{{- if and .Values.ha.enabled (eq $engine "sqlite") -}}
+{{- if and $ha.enabled (eq $engine "sqlite") -}}
 {{- fail "backend.split.management.activityEventStore.engine: sqlite cannot be used with ha.enabled: every replica must read the same events" -}}
 {{- end -}}
 {{- if and $engine $values.overrideConfig -}}
 {{- fail "backend.split.management.activityEventStore.engine needs the config the chart generates, not overrideConfig; set NB_ACTIVITY_EVENT_STORE_ENGINE in env instead" -}}
 {{- end -}}
-{{- if or (eq $engine "postgres") (and .Values.ha.enabled (not $engine)) -}}
+{{- if or (eq $engine "postgres") (and $ha.enabled (not $engine)) -}}
 {{- if ne (toString $values.config.storeConfig.engine) "postgres" -}}
 {{- fail "backend.split.management.activityEventStore.engine: postgres needs backend.split.management.config.storeConfig.engine: postgres: the events go to the main store's database" -}}
 {{- end -}}

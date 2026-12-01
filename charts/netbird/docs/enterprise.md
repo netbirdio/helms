@@ -9,7 +9,7 @@
 | relay      | `netbirdio/relay:0.82.0` (no enterprise build)           | —                                                                   |
 | dashboard  | `ghcr.io/netbirdio/dashboard-cloud:v2.96.0`              | —                                                                   |
 
-The enterprise edition runs single instance by default: one replica of management and of signal. The chart fails to render with `replicaCount` above 1 on either, unless [high availability](ha.md) is on, which shares their state through PostgreSQL, Redis and NATS you host. With a PostgreSQL store, the enterprise integrations store uses the same database (`NETBIRD_CLOUD_POSTGRES_DSN`); with SQLite it stays in management's data directory.
+The enterprise edition runs single instance by default: one replica of management and of signal. The chart fails to render with `replicaCount` above 1 on either, unless [high availability](ha.md) is on, which shares their state through PostgreSQL, Redis and NATS you host. With a PostgreSQL store, the enterprise integrations store uses the same database (`NETBIRD_CLOUD_POSTGRES_DSN`); with SQLite it stays in management's data directory. To give it a database of its own, set `NETBIRD_CLOUD_POSTGRES_DSN` in `env`, `envRaw` or `envFromSecret`, and the chart leaves it to you. Releases from the 2.0.0 release candidates before this setting kept the integrations store in SQLite even on PostgreSQL; upgrading points it at the main database without moving what SQLite holds, so migrate it first if it holds integrations you need.
 
 Every other value works as in the community edition, so the [installation](installation.md) and [configuration](configuration.md) guides apply as written.
 

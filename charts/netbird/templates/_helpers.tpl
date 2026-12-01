@@ -340,7 +340,9 @@ PodDisruptionBudget for a component with more than one replica, unless
 podDisruptionBudget.enabled is false. Args: root, component, values.
 */}}
 {{- define "netbird.podDisruptionBudget" -}}
-{{- if and .values.podDisruptionBudget.enabled (gt (int .values.replicaCount) 1) }}
+{{- $pdb := default dict .values.podDisruptionBudget }}
+{{- /* A missing block (values reused from a chart without it) means the default: on, one at a time. */}}
+{{- if and (ne (toString $pdb.enabled) "false") (gt (int .values.replicaCount) 1) }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -349,9 +351,24 @@ metadata:
   labels:
     {{- include "netbird.labels" (dict "root" .root "component" .component) | nindent 4 }}
 spec:
-  maxUnavailable: {{ .values.podDisruptionBudget.maxUnavailable }}
+  maxUnavailable: {{ ternary $pdb.maxUnavailable 1 (hasKey $pdb "maxUnavailable") }}
   selector:
     matchLabels:
       {{- include "netbird.selectorLabels" (dict "root" .root "component" .component) | nindent 6 }}
 {{- end }}
 {{- end }}
+
+{{/*
+The ha values with every key present, as JSON: a release upgraded with
+--reuse-values from a chart without them renders as if ha were off. Context: root.
+*/}}
+{{- define "netbird.ha" -}}
+{{- $ha := default dict .Values.ha -}}
+{{- $redis := default dict $ha.redis -}}
+{{- $nats := default dict $ha.nats -}}
+{{- toJson (dict
+  "enabled" (eq (toString $ha.enabled) "true")
+  "redis" (dict "url" (default "" $redis.url) "urlRef" (default dict $redis.urlRef))
+  "nats" (dict "urls" (default list $nats.urls) "urlsRef" (default dict $nats.urlsRef))
+) -}}
+{{- end -}}

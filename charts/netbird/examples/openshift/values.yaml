@@ -49,16 +49,12 @@ backend:
           mountPath: /certs
           readOnly: true
       # A TCP probe on the TLS port logs a handshake error each time: probe
-      # liveness on the plain-HTTP metrics port, and readiness with an HTTPS
-      # request to the embedded IdP. See "Probes and TLS" in docs/configuration.md.
+      # liveness on the plain-HTTP metrics port. The default readiness probe
+      # already requests the embedded IdP over HTTPS, since the args above serve
+      # TLS. See "Probes and TLS" in docs/configuration.md.
       livenessProbe:
         tcpSocket:
           port: metrics
-      readinessProbe:
-        httpGet:
-          path: /oauth2/.well-known/openid-configuration
-          port: http
-          scheme: HTTPS
       config:
         signal:
           proto: https

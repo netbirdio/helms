@@ -26,11 +26,18 @@ func TestChart(t *testing.T) {
 	)
 }
 
-// testReplicas checks both replicas of management and signal came up on the
-// enterprise images and that every management replica runs the enterprise
-// server.
+// testReplicas checks management and signal ask for two replicas each, that
+// both came up on the enterprise images, and that every management replica
+// runs the enterprise server.
 func testReplicas(t *testing.T) {
 	for _, component := range []string{"management", "signal"} {
+		replicas, err := env.DeploymentReplicas(t.Context(), "netbird-"+component)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if replicas != 2 {
+			t.Fatalf("netbird-%s asks for %d replicas, want 2", component, replicas)
+		}
 		if err := env.WaitDeploymentImage(t.Context(), "netbird-"+component, backendImage(component, env.DefaultVersion)); err != nil {
 			t.Fatal(err)
 		}

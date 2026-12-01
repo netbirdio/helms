@@ -1,6 +1,7 @@
+{{- $ha := include "netbird.ha" . | fromJson }}
 {{- $enterprise := eq (include "netbird.edition" .) "enterprise" }}
 {{- $split := .Values.backend.split }}
-{{- if .Values.ha.enabled }}
+{{- if $ha.enabled }}
 {{- /* HA prerequisites, from docs.netbird.io/selfhosted/enterprise: every store shared, nothing on a replica's own disk. */ -}}
 {{- if not $enterprise }}
 {{- fail "ha.enabled needs edition: enterprise: the community management and signal run single instance" }}
@@ -19,7 +20,7 @@
 {{- end }}
 {{- end }}
 {{- if and $split.signal.enabled (not $management.enabled) }}
-{{- include "netbird.requireSecret" (dict "value" (join "," (default list .Values.ha.nats.urls)) "ref" .Values.ha.nats.urlsRef "path" "ha.nats.urls") }}
+{{- include "netbird.requireSecret" (dict "value" (join "," $ha.nats.urls) "ref" $ha.nats.urlsRef "path" "ha.nats.urls") }}
 {{- end }}
 {{- else }}
 {{- /* Without HA, management and signal have no Redis or NATS to share state across replicas, and the community edition has no HA at all. */ -}}

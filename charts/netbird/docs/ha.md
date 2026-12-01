@@ -61,7 +61,7 @@ The variables are the ones the combined enterprise server sets from its own `ser
 | management | `NB_CACHE_REDIS_ADDRESS`          | `ha.redis.url` or `urlRef`             |
 | management | `NB_NATS_ENDPOINTS`               | `ha.nats.urls` or `urlsRef`            |
 | management | `NB_ACTIVITY_EVENT_STORE_ENGINE=postgres`, `NB_ACTIVITY_EVENT_POSTGRES_DSN` | the store DSN; also without HA with `activityEventStore.engine: postgres` |
-| management | `NETBIRD_CLOUD_POSTGRES_DSN`      | the store DSN; set on every enterprise release with a PostgreSQL store, HA or not |
+| management | `NETBIRD_CLOUD_POSTGRES_DSN`      | the store DSN; set on every enterprise release with a PostgreSQL store, HA or not, unless you set it yourself |
 | signal     | `SINGLE_NODE_MODE=false`          | `ha.enabled` (`true` without HA)       |
 | signal     | `NATS_ENDPOINTS`                  | `ha.nats.urls` or `urlsRef`            |
 

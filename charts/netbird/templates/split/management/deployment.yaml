@@ -1,5 +1,6 @@
 {{- if .Values.backend.split.management.enabled }}
 {{- $values := .Values.backend.split.management -}}
+{{- $ha := include "netbird.ha" . | fromJson -}}
 {{- $name := include "netbird.componentName" (dict "root" . "component" "management") -}}
 {{- $port := include "netbird.containerPort" (dict "root" . "values" $values "rootlessPort" 8080) -}}
 {{- $credentialsName := printf "%s-credentials" $name -}}
@@ -25,7 +26,7 @@
 {{- range $secretEnv -}}{{- $reservedEnv = append $reservedEnv .env -}}{{- end -}}
 {{- end -}}
 {{- $enterprise := eq (include "netbird.edition" .) "enterprise" -}}
-{{- if and .Values.ha.enabled $values.overrideConfig -}}
+{{- if and $ha.enabled $values.overrideConfig -}}
 {{- fail "ha.enabled does not support backend.split.management.overrideConfig: the chart renders the HA settings with the config it generates" -}}
 {{- end -}}
 {{- if $enterprise -}}
@@ -60,7 +61,10 @@ spec:
     metadata:
       annotations:
         checksum/config: {{ (include (print .Template.BasePath "/split/management/configmap.yaml") . | fromYaml).data | toJson | sha256sum }}
-        checksum/credentials: {{ include "netbird.credentialsChecksum" (dict "root" . "data" (dict "management" $values.config "relay" $relayValues.config)) }}
+        {{- /* With HA, inline URLs live in the credentials Secret too; hashed only then, so other releases keep their checksum. */}}
+        {{- $credentials := dict "management" $values.config "relay" $relayValues.config }}
+        {{- if and $ha.enabled (or $ha.redis.url $ha.nats.urls) }}{{- $_ := set $credentials "ha" (dict "redis" $ha.redis.url "nats" $ha.nats.urls) }}{{- end }}
+        checksum/credentials: {{ include "netbird.credentialsChecksum" (dict "root" . "data" $credentials) }}
         {{- with $values.pod.annotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -112,7 +116,7 @@ spec:
           env:
             {{- if $enterprise }}
             - name: NB_SINGLE_INSTANCE_MODE
-              value: {{ ternary "false" "true" .Values.ha.enabled | quote }}
+              value: {{ ternary "false" "true" $ha.enabled | quote }}
             {{- end }}
             {{- with $activityEngine }}
             - name: NB_ACTIVITY_EVENT_STORE_ENGINE
@@ -148,14 +152,24 @@ spec:
           livenessProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- /* Management opens its port only once it has started. With the embedded IdP, the readiness probe also completes a request, which a TLS port answers without logging a failed handshake. */}}
-          {{- $readiness := $values.readinessProbe }}
-          {{- if not $readiness }}
-          {{- $readiness = dict "initialDelaySeconds" 5 "periodSeconds" 5 "tcpSocket" (dict "port" "http") }}
+          {{- /* Management opens its port only once it has started. With the embedded IdP, the readiness probe also completes a request, over HTTPS when management serves TLS itself (a flag in command or args, or HttpConfig), so a TLS port logs no failed handshake. */}}
+          {{- $tls := false }}
+          {{- range concat (default list $values.container.cmd.command) (default list $values.container.cmd.args) }}
+          {{- if or (hasPrefix "--cert-file" (toString .)) (hasPrefix "--letsencrypt-domain" (toString .)) }}{{- $tls = true }}{{- end }}
+          {{- end }}
+          {{- $httpConfig := default dict $values.config.HttpConfig }}
+          {{- if or $httpConfig.CertFile $httpConfig.LetsEncryptDomain }}{{- $tls = true }}{{- end }}
+          {{- $readiness := dict "initialDelaySeconds" 5 "periodSeconds" 5 "tcpSocket" (dict "port" "http") }}
           {{- if and (not $values.overrideConfig) $values.config.embeddedIdp.enabled }}
-          {{- $readiness = dict "initialDelaySeconds" 5 "periodSeconds" 5 "httpGet" (dict "path" "/oauth2/.well-known/openid-configuration" "port" "http") }}
+          {{- $get := dict "path" "/oauth2/.well-known/openid-configuration" "port" "http" }}
+          {{- if $tls }}{{- $_ := set $get "scheme" "HTTPS" }}{{- end }}
+          {{- $readiness = dict "initialDelaySeconds" 5 "periodSeconds" 5 "httpGet" $get }}
           {{- end }}
-          {{- end }}
+          {{- /* A probe with its own handler replaces the default; one with timing fields only is merged over it. */}}
+          {{- $user := default dict $values.readinessProbe }}
+          {{- $handler := false }}
+          {{- range list "httpGet" "tcpSocket" "exec" "grpc" }}{{- if hasKey $user . }}{{- $handler = true }}{{- end }}{{- end }}
+          {{- if $handler }}{{- $readiness = $user }}{{- else }}{{- $readiness = merge (deepCopy $user) $readiness }}{{- end }}
           readinessProbe:
             {{- toYaml $readiness | nindent 12 }}
           resources:
