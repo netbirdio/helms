@@ -45,7 +45,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: {{ include (print .Template.BasePath "/split/management/configmap.yaml") . | sha256sum }}
+        checksum/config: {{ (include (print .Template.BasePath "/split/management/configmap.yaml") . | fromYaml).data | toJson | sha256sum }}
         checksum/credentials: {{ include "netbird.credentialsChecksum" (dict "root" . "data" (dict "management" $values.config "relay" $relayValues.config)) }}
         {{- with $values.pod.annotations }}
         {{- toYaml . | nindent 8 }}

@@ -349,4 +349,13 @@ fails_with "persistence.mount cannot be false while persistence.enabled is true"
 out="$(render "${required[@]}" --set backend.split.management.persistence.enabled=false --set backend.split.management.persistence.mount=false)"
 lacks "kind: PersistentVolumeClaim" "$out"
 
+# 37. Management's config checksum covers the configuration only: a new chart version alone does not restart management.
+bumped="$(mktemp -d)"; cp -R "$chart/." "$bumped"; sed -i.orig 's/^version: .*/version: 99.0.0/' "$bumped/Chart.yaml"
+a="$(render "${required[@]}" --show-only templates/split/management/deployment.yaml | grep "checksum/config")"
+b="$(helm template t "$bumped" --namespace netbird --skip-tests "${required[@]}" --show-only templates/split/management/deployment.yaml | grep "checksum/config")"
+rm -rf "$bumped"
+test -n "$a" && test "$a" = "$b" || { echo "FAIL: want the config checksum to ignore the chart version"; exit 1; }
+c="$(render "${required[@]}" --set backend.split.management.config.relay.credentialsTTL=1h --show-only templates/split/management/deployment.yaml | grep "checksum/config")"
+test "$a" != "$c" || { echo "FAIL: want the config checksum to follow the configuration"; exit 1; }
+
 echo "render checks passed"
