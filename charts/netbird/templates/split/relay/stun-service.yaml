@@ -15,7 +15,7 @@ metadata:
 spec:
   type: {{ $values.stunService.type }}
   {{- with $values.stunService.loadBalancerClass }}
-  loadBalancerClass: {{ . }}
+  loadBalancerClass: {{ . | quote }}
   {{- end }}
   {{- if and (eq $values.stunService.type "LoadBalancer") $values.stunService.loadBalancerIP }}
   loadBalancerIP: {{ $values.stunService.loadBalancerIP }}

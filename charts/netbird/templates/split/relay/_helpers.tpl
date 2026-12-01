@@ -58,7 +58,7 @@ metadata:
 spec:
   type: {{ $values.service.type }}
   {{- with $values.service.loadBalancerClass }}
-  loadBalancerClass: {{ . }}
+  loadBalancerClass: {{ . | quote }}
   {{- end }}
   ports:
     - name: http

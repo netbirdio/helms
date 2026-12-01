@@ -316,13 +316,14 @@ out="$(render "${required[@]}")"; for c in management signal relay; do lacks "na
 out="$(render "${required[@]}" "${metrics[@]}" --set metrics.serviceMonitor.enabled=true --show-only templates/monitoring/service-monitor.yaml)"
 test "$(grep -c "port: metrics" <<<"$out")" = 3 || { echo "FAIL: want 3 ServiceMonitors on the metrics port"; exit 1; }
 lb=(--set backend.split.relay.service.type=LoadBalancer --set backend.split.relay.service.loadBalancerClass=service.k8s.aws/nlb)
-has "loadBalancerClass: service.k8s.aws/nlb" "$(render "${required[@]}" "${lb[@]}" --show-only templates/split/relay/service.yaml)"
-has "loadBalancerClass: service.k8s.aws/nlb" "$(render "${required[@]}" "${lb[@]}" "${perPod[@]}" --show-only templates/split/relay/service.yaml)"
+has 'loadBalancerClass: "service.k8s.aws/nlb"' "$(render "${required[@]}" "${lb[@]}" --show-only templates/split/relay/service.yaml)"
+has 'loadBalancerClass: "service.k8s.aws/nlb"' "$(render "${required[@]}" "${lb[@]}" "${perPod[@]}" --show-only templates/split/relay/service.yaml)"
 lacks "loadBalancerClass" "$(render "${required[@]}" --show-only templates/split/relay/service.yaml)"
 fails_with "backend.split.relay.service.loadBalancerClass needs backend.split.relay.service.type: LoadBalancer" "${required[@]}" --set backend.split.relay.service.loadBalancerClass=service.k8s.aws/nlb
 stun=(--set backend.split.relay.config.stun.enabled=true --set backend.split.relay.stunService.enabled=true)
-has "loadBalancerClass: service.k8s.aws/nlb" "$(render "${required[@]}" "${stun[@]}" --set backend.split.relay.stunService.loadBalancerClass=service.k8s.aws/nlb --show-only templates/split/relay/stun-service.yaml)"
+has 'loadBalancerClass: "service.k8s.aws/nlb"' "$(render "${required[@]}" "${stun[@]}" --set backend.split.relay.stunService.loadBalancerClass=service.k8s.aws/nlb --show-only templates/split/relay/stun-service.yaml)"
 fails_with "backend.split.relay.stunService.loadBalancerClass needs backend.split.relay.stunService.type: LoadBalancer" "${required[@]}" "${stun[@]}" --set backend.split.relay.stunService.type=NodePort --set backend.split.relay.stunService.loadBalancerClass=x
 fails_with "both expose STUN" "${required[@]}" "${stun[@]}" --set backend.split.relay.service.stun=true
+has 'loadBalancerClass: "true"' "$(render "${required[@]}" "${lb[@]}" --set-string backend.split.relay.service.loadBalancerClass=true --show-only templates/split/relay/service.yaml)"
 
 echo "render checks passed"
