@@ -31,8 +31,9 @@ dashboard:
   namespace: ""
   replicaCount: 1
   # Restricted Pod Security Standard defaults, merged under pod and container
-  # securityContext, container port 8080, and the image tag's -rootless variant
-  # (image.digest must already be one). See examples/rootless.
+  # securityContext, container port 8080, and the -rootless variant of the
+  # default image tag. A tag or digest you set is used as written, so it must
+  # name a rootless image (v2.96.0-rootless). See examples/rootless.
   rootless: false
 
   image:

@@ -77,9 +77,10 @@ enterprise-ubi:
   relay: {repository: ghcr.io/netbirdio/relay, tag: 0.82.0-ubi}
 {{- end -}}
 
-{{/* Image reference: [global.imageRegistry/]repository, then @digest or :tag, with tagSuffix appended unless the tag already ends with it. With component, an empty repository or tag takes the edition's default. Context: root, image, component (optional), tagSuffix (optional). */}}
+{{/* Image reference: [global.imageRegistry/]repository, then @digest or :tag. tagSuffix is appended to the default tag only (an image tag left empty for the edition to pick): a tag you set is used as written. With component, an empty repository or tag takes the edition's default. Context: root, image, component (optional), tagSuffix (optional). */}}
 {{- define "netbird.image" -}}
 {{- $image := .image -}}
+{{- $tagSet := toString (default "" .image.tag) -}}
 {{- with .component -}}
 {{- $editions := include "netbird.editionImages" $.root | fromYaml -}}
 {{- $edition := include "netbird.edition" $.root -}}
@@ -103,7 +104,7 @@ for a tag it does not have. */ -}}
 {{- printf "%s@%s" $repository $image.digest -}}
 {{- else -}}
 {{- $tag := toString $image.tag -}}
-{{- with .tagSuffix -}}{{- if not (hasSuffix . $tag) -}}{{- $tag = printf "%s%s" $tag . -}}{{- end -}}{{- end -}}
+{{- if not $tagSet -}}{{- with .tagSuffix -}}{{- $tag = printf "%s%s" $tag . -}}{{- end -}}{{- end -}}
 {{- printf "%s:%s" $repository $tag -}}
 {{- end -}}
 {{- end -}}

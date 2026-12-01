@@ -161,7 +161,10 @@ out="$(render "${required[@]}" --set backend.split.signal.rootless=true \
 has "runAsUser: 1000" "$out"; has "runAsGroup: 65532" "$out"; lacks "fsGroup" "$out"
 has "containerPort: 9999" "$out"; has "--port=9999" "$out"
 
-# 20d. A rootless dashboard runs the -rootless tag variant; an explicit variant or a digest is kept.
+# 20d. A rootless dashboard runs the -rootless variant of the default tag; a tag or digest you set is used as written.
+has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$(render "${required[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
+has 'image: "netbirdio/dashboard:build-abc123"' "$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.tag=build-abc123 --show-only templates/dashboard/deployment.yaml)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0-rootless"' "$(render "${required[@]}" --set edition=enterprise --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
 out="$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.tag=v2.96.0-rootless --show-only templates/dashboard/deployment.yaml)"
 has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$out"
 out="$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.digest=sha256:abc --show-only templates/dashboard/deployment.yaml)"
