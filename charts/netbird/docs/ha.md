@@ -96,6 +96,7 @@ Management's gRPC and HTTP and signal's gRPC go through your ingress or load bal
 - **Rollouts drop connections.** Peers on a replaced management or signal pod reconnect to another replica; management does not drain its gRPC streams first.
 - **Every management replica runs the IdP and EDR syncs.**
 - **Traffic flow** (a receiver and an enricher next to each management replica) is not part of the chart.
+- **No Let's Encrypt in management or signal.** Each replica keeps its own ACME state: the CA's challenge reaches a random replica, and every restart requests a new certificate, which runs into Let's Encrypt's rate limits. Terminate TLS at your ingress or load balancer, or give the replicas a static certificate (for example from cert-manager, through `--cert-file`).
 - **Readiness is a TCP check by default.** Management opens its port only once it has started; with the embedded IdP, the probe can request `/oauth2/.well-known/openid-configuration` instead (see [Probes and TLS](configuration.md#probes-and-tls)).
 
 ## Turn HA on for a running release
