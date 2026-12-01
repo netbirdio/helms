@@ -19,6 +19,8 @@ The example avoids this: management and signal terminate TLS with their own cert
 
 You need a TLS certificate that covers `netbird.<apps domain>` and `netbird-signal.<apps domain>`, for example a wildcard for the apps domain. Management and signal serve it to clients, so clients must trust it.
 
+The dashboard and relays use the router's default certificate, so clients must trust that one too. On a default install the ingress operator signs it with a cluster CA that clients do not trust; [replace the default ingress certificate](https://docs.redhat.com/en/documentation/openshift_container_platform/4.17/html/security_and_compliance/configuring-certificates#replacing-default-ingress) with a trusted one first.
+
 ## Install
 
 1. Find the apps domain:
@@ -52,7 +54,7 @@ You need a TLS certificate that covers `netbird.<apps domain>` and `netbird-sign
      --set-string backend.split.management.config.embeddedIdp.owner.password='<password>'
    ```
 
-   The owner is the first user of the embedded identity provider. To keep the password out of the release values, set `owner.passwordRef` to a Secret key that holds a bcrypt hash.
+   The owner is the first user of the embedded identity provider. To keep the password out of the release values, set `owner.passwordRef` to a Secret key that holds a bcrypt hash. Use `passwordRef` as well for a password that contains a backslash or a comma: `--set-string` treats both specially and would store a different password.
 
 4. Open `https://netbird-dashboard.<apps domain>` and log in as the owner.
 
