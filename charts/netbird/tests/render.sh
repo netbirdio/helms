@@ -164,7 +164,10 @@ out="$(render "${required[@]}" --set backend.split.signal.rootless=true \
 has "runAsUser: 1000" "$out"; has "runAsGroup: 65532" "$out"; lacks "fsGroup" "$out"
 has "containerPort: 9999" "$out"; has "--port=9999" "$out"
 out="$(render "${required[@]}" --set backend.split.management.rootless=true --set backend.split.management.container.securityContext.readOnlyRootFilesystem=null --show-only templates/split/management/deployment.yaml)"
-lacks "readOnlyRootFilesystem" "$out"; has "allowPrivilegeEscalation: false" "$out"
+lacks "readOnlyRootFilesystem" "$out"; has "allowPrivilegeEscalation: false" "$out"; lacks "mountPath: /tmp" "$out"
+# Management's /tmp follows a read-only root filesystem however it comes about: certified images, or set by hand.
+has "mountPath: /tmp" "$(render "${required[@]}" --set global.compatibility.openshift.certifiedImages=true --show-only templates/split/management/deployment.yaml)"
+has "mountPath: /tmp" "$(render "${required[@]}" --set backend.split.management.container.securityContext.readOnlyRootFilesystem=true --show-only templates/split/management/deployment.yaml)"
 
 # 20d. A rootless dashboard runs the -rootless variant of the default tag; a tag or digest you set is used as written.
 has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$(render "${required[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
