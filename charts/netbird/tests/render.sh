@@ -2,7 +2,7 @@
 # Render-only chart checks. Run: charts/netbird/tests/render.sh
 set -euo pipefail
 chart="$(cd "$(dirname "$0")/.." && pwd)"
-render() { helm template t "$chart" --namespace netbird "$@"; }
+render() { helm template t "$chart" --namespace netbird --skip-tests "$@"; }
 fails_with() { local want="$1"; shift; local out; if out="$(render "$@" 2>&1)"; then echo "FAIL: render passed, want error: $want"; exit 1; fi; grep -qiF -- "$want" <<<"$out" || { echo "FAIL: want error '$want', got: $out"; exit 1; }; }
 has() { grep -qF -- "$1" <<<"$2" || { echo "FAIL: missing '$1'"; exit 1; }; }
 lacks() { ! grep -qF -- "$1" <<<"$2" || { echo "FAIL: unexpected '$1'"; exit 1; }; }
@@ -260,5 +260,33 @@ fails_with "backend.split.management.replicaCount must be 1 with edition: enterp
 fails_with "backend.split.signal.replicaCount must be 1 with edition: enterprise" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.replicaCount=2
 render "${required[@]}" --set backend.split.management.replicaCount=2 >/dev/null
 render "${enterprise[@]}" --values "$chart/examples/kind/values.yaml" >/dev/null
+
+# 30. helm test: a restricted pod curls the dashboard and management Services, from the edition's dashboard image without -rootless.
+tests() { helm template t "$chart" --namespace netbird "${required[@]}" --show-only templates/tests/test-connection.yaml "$@"; }
+out="$(tests --set dashboard.rootless=true)"
+has "helm.sh/hook: test" "$out"; has 'image: "netbirdio/dashboard:v2.96.0"' "$out"
+has "http://t-netbird-dashboard.netbird.svc:80/" "$out"; has "http://t-netbird-management.netbird.svc:80/" "$out"
+has "runAsNonRoot: true" "$out"; has "runAsUser: 65532" "$out"
+lacks "runAsUser" "$(tests --api-versions security.openshift.io/v1)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0"' "$(tests --set edition=enterprise)"
+lacks "t-netbird-dashboard" "$(tests --set dashboard.enabled=false)"
+! tests --set dashboard.enabled=false --set backend.split.management.enabled=false >/dev/null 2>&1 || { echo "FAIL: test pod without dashboard and management"; exit 1; }
+
+# 31. certifiedImages: each edition's Red Hat certified -ubi images, rootless, with no privileged port; a set image still wins.
+certified=(--set global.compatibility.openshift.certifiedImages=true --api-versions security.openshift.io/v1)
+out="$(render "${required[@]}" "${certified[@]}")"
+for i in docker.io/netbirdio/dashboard:v2.96.0-ubi ghcr.io/netbirdio/management:0.82.0-ubi ghcr.io/netbirdio/signal:0.82.0-ubi ghcr.io/netbirdio/relay:0.82.0-ubi; do has "image: \"$i\"" "$out"; done
+test "$(grep -c "runAsNonRoot: true" <<<"$out")" = 4 || { echo "FAIL: want runAsNonRoot on 4 pods"; exit 1; }
+! grep -qE "containerPort: (80|443)$" <<<"$out" || { echo "FAIL: privileged container port"; exit 1; }
+lacks "runAsUser" "$out"
+out="$(render "${required[@]}" "${certified[@]}" --set edition=enterprise --set dashboard.rootless=true)"
+for i in docker.io/netbirdio/dashboard:v2.96.0-ubi ghcr.io/netbirdio/management-cloud:0.82.0-enterprise.1-ubi ghcr.io/netbirdio/signal-cloud:0.82.0-enterprise.1-ubi ghcr.io/netbirdio/relay:0.82.0-ubi; do has "image: \"$i\"" "$out"; done
+has 'image: "ghcr.io/netbirdio/management:0.81.0"' "$(render "${required[@]}" "${certified[@]}" --set backend.split.management.image.repository=ghcr.io/netbirdio/management --set backend.split.management.image.tag=0.81.0)"
+
+# 32. examples/openshift: management and signal serve TLS for the passthrough Routes; one relay Route host per pod.
+out="$(render --values "$chart/examples/openshift/values.yaml" --api-versions security.openshift.io/v1)"
+has "- --cert-file=/certs/tls.crt" "$out"; has "- --cert-key=/certs/tls.key" "$out"
+for i in 0 1 2; do has "host: \"netbird-relay-$i.apps.example.com\"" "$out"; done
+has "route.openshift.io/termination: edge" "$out"; lacks "runAsUser" "$out"
 
 echo "render checks passed"
