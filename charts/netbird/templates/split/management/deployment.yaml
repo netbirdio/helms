@@ -4,15 +4,15 @@
 {{- $port := include "netbird.containerPort" (dict "root" . "values" $values "rootlessPort" 8080) -}}
 {{- $credentialsName := printf "%s-credentials" $name -}}
 {{- $relayValues := .Values.backend.split.relay -}}
+{{- /* A missing persistence.mount (values reused from a chart without it) means mount; only an explicit false leaves the image's directory in place. */ -}}
+{{- $mountData := ne (toString $values.persistence.mount) "false" -}}
 {{- $containerSecurityContext := include "netbird.securityContext" (dict "root" . "rootless" $values.rootless "kind" "backendContainer" "securityContext" $values.container.securityContext) -}}
 {{- /* A read-only root filesystem, however it comes about, needs a writable /tmp for the geolocation download. */ -}}
 {{- $readOnlyRoot := ($containerSecurityContext | fromYaml).readOnlyRootFilesystem -}}
-{{- /* A /tmp mounted through volumeMounts, under any volume name, takes the place of the chart's. */ -}}
-{{- $userTmp := false -}}
+{{- /* A /tmp mounted already, through volumeMounts under any volume name or as the data volume, takes the place of the chart's. */ -}}
+{{- $userTmp := and $mountData (eq (trimSuffix "/" (toString $values.persistence.mountPath)) "/tmp") -}}
 {{- range $values.volumeMounts }}{{- if eq (trimSuffix "/" (toString .mountPath)) "/tmp" }}{{- $userTmp = true }}{{- end }}{{- end -}}
 {{- $mountTmp := and $readOnlyRoot (not $userTmp) -}}
-{{- /* A missing persistence.mount (values reused from a chart without it) means mount; only an explicit false leaves the image's directory in place. */ -}}
-{{- $mountData := ne (toString $values.persistence.mount) "false" -}}
 {{- if and $values.persistence.enabled (not $mountData) -}}
 {{- fail "backend.split.management.persistence.mount cannot be false while persistence.enabled is true: a claim that is never mounted keeps no data" -}}
 {{- end -}}

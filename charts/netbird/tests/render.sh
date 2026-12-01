@@ -176,6 +176,10 @@ lacks "netbird-tmp" "$out"
 out="$(render "${required[@]}" --set backend.split.management.rootless=true --set 'backend.split.management.volumes[0].name=tmp' --set 'backend.split.management.volumes[0].emptyDir.medium=Memory' --show-only templates/split/management/deployment.yaml)"
 test "$(grep -c "name: tmp$" <<<"$out")" = 1 || { echo "FAIL: want one volume named tmp, yours"; exit 1; }
 has "name: netbird-tmp" "$out"
+# The data volume mounted at /tmp counts as your own /tmp too.
+out="$(render "${required[@]}" --set backend.split.management.rootless=true --set backend.split.management.persistence.mountPath=/tmp --set backend.split.management.config.datadir=/tmp --show-only templates/split/management/deployment.yaml)"
+test "$(grep -c "mountPath: /tmp" <<<"$out")" = 1 || { echo "FAIL: want only the data volume at /tmp"; exit 1; }
+lacks "netbird-tmp" "$out"
 
 # 20d. A rootless dashboard runs the -rootless variant of the default tag; a tag or digest you set is used as written.
 has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$(render "${required[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
