@@ -1,6 +1,6 @@
 # High availability
 
-`ha.enabled` runs management and signal as several replicas on the [enterprise edition](enterprise.md). The replicas share their state through services you host; the chart installs none of them and takes only their addresses:
+`ha.enabled` runs management and signal as several replicas on the [enterprise edition](enterprise.md). The community edition has no HA: its management and signal keep their peers' state in each process, with no event bus between replicas, so the chart runs one replica of each and fails the render with more. The replicas share their state through services you host; the chart installs none of them and takes only their addresses:
 
 | Service    | What for                                              | Requirement                                                   |
 |------------|-------------------------------------------------------|---------------------------------------------------------------|

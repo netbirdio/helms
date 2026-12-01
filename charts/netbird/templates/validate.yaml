@@ -21,12 +21,12 @@
 {{- if and $split.signal.enabled (not $management.enabled) }}
 {{- include "netbird.requireSecret" (dict "value" (join "," (default list .Values.ha.nats.urls)) "ref" .Values.ha.nats.urlsRef "path" "ha.nats.urls") }}
 {{- end }}
-{{- else if $enterprise }}
-{{- /* Without HA the enterprise management and signal have no Redis or NATS to share state across replicas. */ -}}
+{{- else }}
+{{- /* Without HA, management and signal have no Redis or NATS to share state across replicas, and the community edition has no HA at all. */ -}}
 {{- range $component := list "management" "signal" }}
 {{- $values := index $split $component }}
 {{- if and $values.enabled (gt (int $values.replicaCount) 1) }}
-{{- fail (printf "backend.split.%s.replicaCount above 1 needs ha.enabled with edition: enterprise" $component) }}
+{{- fail (printf "backend.split.%s.replicaCount above 1 needs ha.enabled, which needs edition: enterprise; the %s edition runs one replica" $component (ternary "enterprise" "community" $enterprise)) }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -286,7 +286,9 @@ has "name: NETBIRD_ENCRYPTION_KEY" "$(render "${required[@]}" "${enterprise[@]}"
 # 29. The enterprise edition runs single instance unless ha is enabled.
 fails_with "backend.split.management.replicaCount above 1 needs ha.enabled" "${required[@]}" "${enterprise[@]}" --set backend.split.management.replicaCount=2
 fails_with "backend.split.signal.replicaCount above 1 needs ha.enabled" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.replicaCount=2
-render "${required[@]}" --set backend.split.management.replicaCount=2 >/dev/null
+# The community edition has no HA at all: one management and one signal replica.
+fails_with "backend.split.management.replicaCount above 1 needs ha.enabled, which needs edition: enterprise; the community edition" "${required[@]}" --set backend.split.management.replicaCount=2
+fails_with "backend.split.signal.replicaCount above 1 needs ha.enabled, which needs edition: enterprise; the community edition" "${required[@]}" --set backend.split.signal.replicaCount=2
 render "${enterprise[@]}" --values "$chart/examples/kind/values.yaml" >/dev/null
 
 # 30. helm test: a restricted pod curls the dashboard and management Services, from the edition's dashboard image without -rootless.
