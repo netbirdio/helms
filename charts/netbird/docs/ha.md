@@ -77,6 +77,13 @@ The render fails, naming the value to change, when:
 
 Without `ha.enabled`, the enterprise edition still fails to render with `replicaCount` above 1 on management or signal.
 
+## Spread and disruption budgets
+
+With `replicaCount` above 1, management and signal get the same defaults as per-pod relays:
+
+- **`topologySpreadConstraints`:** when empty, pods spread softly (`ScheduleAnyway`) over zones, then nodes. Setting it replaces those defaults with your list, as written.
+- **`podDisruptionBudget`:** `maxUnavailable: 1`, so a node drain evicts one replica at a time. `podDisruptionBudget.enabled: false` turns it off.
+
 ## Relays and the load balancer
 
 Relays share no state, so they scale differently: each pod gets its own address, never one address shared behind a load balancer. `examples/ha` runs two with `exposedAddressTemplate`; see [Multiple relays](configuration.md#multiple-relays).
@@ -88,7 +95,7 @@ Management's gRPC and HTTP and signal's gRPC go through your ingress or load bal
 - **Rollouts drop connections.** Peers on a replaced management or signal pod reconnect to another replica; management does not drain its gRPC streams first.
 - **Every management replica runs the IdP and EDR syncs.**
 - **Traffic flow** (a receiver and an enricher next to each management replica) is not part of the chart.
-- **Not yet in the chart:** PodDisruptionBudgets and spread constraints for management and signal, and a management readiness probe on `/oauth2/.well-known/openid-configuration`. Set `topologySpreadConstraints` or `affinity` per component meanwhile.
+- **Not yet in the chart:** a management readiness probe on `/oauth2/.well-known/openid-configuration`.
 
 ## Turn HA on for a running release
 

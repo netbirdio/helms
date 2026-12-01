@@ -313,3 +313,45 @@ Context: value, ref. Returns "true" or "".
 {{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+topologySpreadConstraints for a component's pod spec: the user's value, or, when
+"spread" is true, a soft spread over zones and nodes. Args: root, component, values, spread.
+*/}}
+{{- define "netbird.topologySpreadConstraints" -}}
+{{- if .values.topologySpreadConstraints }}
+topologySpreadConstraints:
+  {{- toYaml .values.topologySpreadConstraints | nindent 2 }}
+{{- else if .spread }}
+topologySpreadConstraints:
+  {{- range $key := list "topology.kubernetes.io/zone" "kubernetes.io/hostname" }}
+  - maxSkew: 1
+    topologyKey: {{ $key }}
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        {{- include "netbird.selectorLabels" (dict "root" $.root "component" $.component) | nindent 8 }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+PodDisruptionBudget for a component with more than one replica, unless
+podDisruptionBudget.enabled is false. Args: root, component, values.
+*/}}
+{{- define "netbird.podDisruptionBudget" -}}
+{{- if and .values.podDisruptionBudget.enabled (gt (int .values.replicaCount) 1) }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "netbird.componentName" (dict "root" .root "component" .component) }}
+  namespace: {{ include "netbird.componentNamespace" (dict "root" .root "component" .component) }}
+  labels:
+    {{- include "netbird.labels" (dict "root" .root "component" .component) | nindent 4 }}
+spec:
+  maxUnavailable: {{ .values.podDisruptionBudget.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "netbird.selectorLabels" (dict "root" .root "component" .component) | nindent 6 }}
+{{- end }}
+{{- end }}

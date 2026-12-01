@@ -202,4 +202,7 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with include "netbird.topologySpreadConstraints" (dict "root" . "component" "management" "values" $values "spread" (gt (int $values.replicaCount) 1)) }}
+      {{- . | trim | nindent 6 }}
+      {{- end }}
 {{- end }}

@@ -220,6 +220,13 @@ backend:
       nodeSelector: {}
       tolerations: []
       affinity: {}
+      # Empty with replicaCount above 1: soft spread over zones and nodes.
+      topologySpreadConstraints: []
+
+      # With replicaCount above 1 only.
+      podDisruptionBudget:
+        enabled: true
+        maxUnavailable: 1
 
       env: {}
       envRaw: []
@@ -443,6 +450,13 @@ backend:
       nodeSelector: {}
       tolerations: []
       affinity: {}
+      # Empty with replicaCount above 1: soft spread over zones and nodes.
+      topologySpreadConstraints: []
+
+      # With replicaCount above 1 only.
+      podDisruptionBudget:
+        enabled: true
+        maxUnavailable: 1
 
       env: {}
       envRaw: []
