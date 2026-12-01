@@ -131,6 +131,7 @@ lacks "nodePort" "$out"
 # 20. rootless is off by default: no security context, port 80.
 out="$(render "${required[@]}")"
 lacks "runAsNonRoot" "$out"
+lacks "readOnlyRootFilesystem" "$out"; lacks "mountPath: /tmp" "$out"
 test "$(grep -c "containerPort: 80$" <<<"$out")" = 3 || { echo "FAIL: want port 80 on dashboard, management and signal"; exit 1; }
 has 'image: "netbirdio/dashboard:v2.96.0"' "$out"
 
@@ -140,6 +141,8 @@ out="$(render "${required[@]}" "${rootless[@]}")"
 test "$(grep -c "runAsNonRoot: true" <<<"$out")" = 4 || { echo "FAIL: want runAsNonRoot on 4 pods"; exit 1; }
 test "$(grep -c "allowPrivilegeEscalation: false" <<<"$out")" = 4 || { echo "FAIL: want allowPrivilegeEscalation false on 4 containers"; exit 1; }
 test "$(grep -c "runAsUser: 65532" <<<"$out")" = 3 || { echo "FAIL: want runAsUser on 3 backend pods"; exit 1; }
+test "$(grep -c "readOnlyRootFilesystem: true" <<<"$out")" = 3 || { echo "FAIL: want a read-only root filesystem on 3 backend containers"; exit 1; }
+test "$(grep -c "mountPath: /tmp$" <<<"$out")" = 1 || { echo "FAIL: want /tmp on management only"; exit 1; }
 test "$(grep -c "containerPort: 8080$" <<<"$out")" = 2 || { echo "FAIL: want port 8080 on dashboard and management"; exit 1; }
 has "containerPort: 10000" "$out"
 has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$out"
@@ -160,6 +163,23 @@ out="$(render "${required[@]}" --set backend.split.signal.rootless=true \
   --set backend.split.signal.container.port=9999 --show-only templates/split/signal/deployment.yaml)"
 has "runAsUser: 1000" "$out"; has "runAsGroup: 65532" "$out"; lacks "fsGroup" "$out"
 has "containerPort: 9999" "$out"; has "--port=9999" "$out"
+out="$(render "${required[@]}" --set backend.split.management.rootless=true --set backend.split.management.container.securityContext.readOnlyRootFilesystem=null --show-only templates/split/management/deployment.yaml)"
+lacks "readOnlyRootFilesystem" "$out"; has "allowPrivilegeEscalation: false" "$out"; lacks "mountPath: /tmp" "$out"
+# Management's /tmp follows a read-only root filesystem however it comes about: certified images, or set by hand.
+has "mountPath: /tmp" "$(render "${required[@]}" --set global.compatibility.openshift.certifiedImages=true --show-only templates/split/management/deployment.yaml)"
+has "mountPath: /tmp" "$(render "${required[@]}" --set backend.split.management.container.securityContext.readOnlyRootFilesystem=true --show-only templates/split/management/deployment.yaml)"
+# Your own /tmp, under any name, replaces the chart's; a volume of yours named tmp does not collide with it.
+own=(--set backend.split.management.rootless=true --set 'backend.split.management.volumes[0].name=scratch' --set 'backend.split.management.volumes[0].emptyDir.medium=Memory' --set 'backend.split.management.volumeMounts[0].name=scratch' --set 'backend.split.management.volumeMounts[0].mountPath=/tmp/')
+out="$(render "${required[@]}" "${own[@]}" --show-only templates/split/management/deployment.yaml)"
+test "$(grep -c "mountPath: /tmp" <<<"$out")" = 1 || { echo "FAIL: want only your own /tmp mount"; exit 1; }
+lacks "netbird-tmp" "$out"
+out="$(render "${required[@]}" --set backend.split.management.rootless=true --set 'backend.split.management.volumes[0].name=tmp' --set 'backend.split.management.volumes[0].emptyDir.medium=Memory' --show-only templates/split/management/deployment.yaml)"
+test "$(grep -c "name: tmp$" <<<"$out")" = 1 || { echo "FAIL: want one volume named tmp, yours"; exit 1; }
+has "name: netbird-tmp" "$out"
+# The data volume mounted at /tmp counts as your own /tmp too.
+out="$(render "${required[@]}" --set backend.split.management.rootless=true --set backend.split.management.persistence.mountPath=/tmp --set backend.split.management.config.datadir=/tmp --show-only templates/split/management/deployment.yaml)"
+test "$(grep -c "mountPath: /tmp" <<<"$out")" = 1 || { echo "FAIL: want only the data volume at /tmp"; exit 1; }
+lacks "netbird-tmp" "$out"
 
 # 20d. A rootless dashboard runs the -rootless variant of the default tag; a tag or digest you set is used as written.
 has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$(render "${required[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
