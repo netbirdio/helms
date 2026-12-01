@@ -447,4 +447,24 @@ out="$(render "${required[@]}" "${enterprise[@]}" --set backend.split.management
 has "name: NETBIRD_CLOUD_POSTGRES_DSN" "$out"; lacks "NB_ACTIVITY_EVENT" "$out"; lacks "NB_CACHE_REDIS_ADDRESS" "$out"
 lacks "NETBIRD_CLOUD_POSTGRES_DSN" "$(render "${required[@]}" --set backend.split.management.config.storeConfig.engine=postgres --set backend.split.management.config.storeConfig.dsn=postgres://x)"
 
+# 40. Activity events in the main store's Postgres database without HA, opt-in; sqlite only without HA; a missing value keeps management's default.
+pg=(--set backend.split.management.config.storeConfig.engine=postgres --set backend.split.management.config.storeConfig.dsn=postgres://x)
+events() { render "${required[@]}" "${pg[@]}" "$@" --show-only templates/split/management/deployment.yaml; }
+for edition in community enterprise; do
+  out="$(events --set edition=$edition --set backend.split.management.activityEventStore.engine=postgres)"
+  grep -A1 "name: NB_ACTIVITY_EVENT_STORE_ENGINE" <<<"$out" | grep -qF "value: postgres" || { echo "FAIL: $edition activity events on postgres"; exit 1; }
+  grep -A4 "name: NB_ACTIVITY_EVENT_POSTGRES_DSN\$" <<<"$out" | grep -qF 'store-dsn' || { echo "FAIL: $edition activity events read the store DSN"; exit 1; }
+done
+out="$(events --set backend.split.management.activityEventStore.engine=sqlite)"
+grep -A1 "name: NB_ACTIVITY_EVENT_STORE_ENGINE" <<<"$out" | grep -qF "value: sqlite" || { echo "FAIL: activity events on sqlite"; exit 1; }
+lacks "NB_ACTIVITY_EVENT_POSTGRES_DSN" "$out"
+out="$(events --set backend.split.management.activityEventStore=null)" || { echo "FAIL: a missing activityEventStore must render"; exit 1; }
+lacks "NB_ACTIVITY_EVENT" "$out"
+has "name: NB_ACTIVITY_EVENT_STORE_ENGINE" "$(events --set backend.split.management.env.NB_ACTIVITY_EVENT_STORE_ENGINE=postgres)"
+fails_with "is set more than once" "${required[@]}" "${pg[@]}" --set backend.split.management.activityEventStore.engine=postgres --set backend.split.management.env.NB_ACTIVITY_EVENT_STORE_ENGINE=postgres
+fails_with "activityEventStore.engine: postgres needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" --set backend.split.management.activityEventStore.engine=postgres
+fails_with "activityEventStore.engine: sqlite cannot be used with ha.enabled" "${required[@]}" "${ha[@]}" --set backend.split.management.activityEventStore.engine=sqlite
+fails_with "activityEventStore.engine must be empty, sqlite or postgres" "${required[@]}" --set backend.split.management.activityEventStore.engine=mysql
+fails_with "activityEventStore.engine needs the config the chart generates" "${required[@]}" --set backend.split.management.activityEventStore.engine=sqlite --set-string backend.split.management.overrideConfig='{}'
+
 echo "render checks passed"

@@ -49,7 +49,7 @@ ha:
     urlsRef: {}
 ```
 
-Inline `ha.redis.url` and `ha.nats.urls` go into the management credentials Secret, as the chart does with other inline credentials. `ha.nats.urlsRef` must exist in both management's and signal's namespaces.
+Inline `ha.redis.url` and `ha.nats.urls` go into the management credentials Secret, as the chart does with other inline credentials. Signal has no credentials Secret, so it reads inline `ha.nats.urls` as a plain value in its Deployment: keep credentials out of inline URLs and put authenticated URLs in `urlsRef`. `ha.nats.urlsRef` must exist in both management's and signal's namespaces.
 
 ## What it renders
 
@@ -60,7 +60,7 @@ The variables are the ones the combined enterprise server sets from its own `ser
 | management | `NB_SINGLE_INSTANCE_MODE=false`   | `ha.enabled` (`true` without HA)       |
 | management | `NB_CACHE_REDIS_ADDRESS`          | `ha.redis.url` or `urlRef`             |
 | management | `NB_NATS_ENDPOINTS`               | `ha.nats.urls` or `urlsRef`            |
-| management | `NB_ACTIVITY_EVENT_STORE_ENGINE=postgres`, `NB_ACTIVITY_EVENT_POSTGRES_DSN` | the store DSN |
+| management | `NB_ACTIVITY_EVENT_STORE_ENGINE=postgres`, `NB_ACTIVITY_EVENT_POSTGRES_DSN` | the store DSN; also without HA with `activityEventStore.engine: postgres` |
 | management | `NETBIRD_CLOUD_POSTGRES_DSN`      | the store DSN; set on every enterprise release with a PostgreSQL store, HA or not |
 | signal     | `SINGLE_NODE_MODE=false`          | `ha.enabled` (`true` without HA)       |
 | signal     | `NATS_ENDPOINTS`                  | `ha.nats.urls` or `urlsRef`            |
@@ -73,7 +73,8 @@ The render fails, naming the value to change, when:
 - Redis or NATS is not set;
 - `storeConfig.engine` is not `postgres`, or the embedded IdP's `storage.type` is not `postgres` (with its own `dsn` or `dsnRef`);
 - `management.persistence.enabled` is on: a `ReadWriteOnce` volume cannot be shared by the replicas;
-- `management.overrideConfig` is set.
+- `management.overrideConfig` is set;
+- `management.activityEventStore.engine` is `sqlite`.
 
 Without `ha.enabled`, the enterprise edition still fails to render with `replicaCount` above 1 on management or signal.
 

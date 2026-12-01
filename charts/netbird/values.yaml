@@ -267,6 +267,14 @@ backend:
         annotations: {}
         externalIPs: []
 
+      # Where management keeps its activity events (the audit log): sqlite, in
+      # the data directory, or postgres, in the main store's database, which
+      # needs storeConfig.engine: postgres. Empty: postgres with ha.enabled,
+      # sqlite otherwise. With persistence off, sqlite events are lost on every
+      # restart. Events already in sqlite are not moved; see docs/ha.md.
+      activityEventStore:
+        engine: ""
+
       persistence:
         enabled: true
         mountPath: /var/lib/netbird

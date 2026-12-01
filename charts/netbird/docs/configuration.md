@@ -260,6 +260,8 @@ When persistence is enabled, management uses the `Recreate` strategy, because a 
 
 For PostgreSQL, set `storeConfig.engine: postgres` and `storeConfig.dsnRef` (or the inline `dsn`). The chart provides the DSN as `NB_STORE_ENGINE_POSTGRES_DSN`; the render fails when it is missing. NetBird 0.82.0 removed the MySQL store, and the chart fails to render with `engine: mysql`: [migrate to PostgreSQL](https://docs.netbird.io/selfhosted/migration/mysql-to-postgresql) on 0.81.x before upgrading.
 
+Management keeps its activity events (the audit log) apart from its main store. `backend.split.management.activityEventStore.engine` decides where: `sqlite` in the data directory, or `postgres` in the main store's database, which needs `storeConfig.engine: postgres`. Empty, the default, means `postgres` with `ha.enabled` and management's own default, SQLite, otherwise. With persistence off, SQLite events live in an `emptyDir` and are lost on every restart, so a release on PostgreSQL without persistence should set `postgres`. Events already in SQLite are not moved; see [Turn HA on for a running release](ha.md#turn-ha-on-for-a-running-release) for the migration.
+
 The management `http` port and the signal `grpc` port set `appProtocol: kubernetes.io/h2c` (`service.appProtocol`). Gateway API implementations such as Envoy Gateway need it to send gRPC as HTTP/2 cleartext. Set it to `""` to omit it.
 
 For a `NodePort` STUN Service, `backend.split.relay.stunService.nodePorts` fixes the node port for each STUN port, for example `{"3478": 30478}`. STUN cannot go through a gateway UDP proxy, because peers would learn the proxy address as their reflexive address.

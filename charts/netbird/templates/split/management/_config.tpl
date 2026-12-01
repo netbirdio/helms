@@ -117,8 +117,8 @@ chart-managed credentials Secret under key, with data (default value).
 {{- /* The enterprise integrations store shares the database, as the combined server does. */ -}}
 {{- $entries = append $entries (merge (dict "env" "NETBIRD_CLOUD_POSTGRES_DSN") $storeDSN) -}}
 {{- end -}}
-{{- if .Values.ha.enabled -}}
-{{- /* Activity events too, instead of SQLite in each replica's data directory. */ -}}
+{{- if eq (include "netbird.management.activityEventEngine" .) "postgres" -}}
+{{- /* Activity events too, instead of SQLite in the data directory. */ -}}
 {{- $entries = append $entries (merge (dict "env" "NB_ACTIVITY_EVENT_POSTGRES_DSN") $storeDSN) -}}
 {{- end -}}
 {{- end -}}
@@ -173,4 +173,32 @@ chart-managed credentials Secret under key, with data (default value).
 {{- end -}}
 {{- end -}}
 {{- toJson $entries -}}
+{{- end -}}
+
+{{/*
+Where management keeps its activity events: "postgres" (the main store's
+database), "sqlite" (the data directory), or "" to leave management's default,
+SQLite. activityEventStore.engine sets it; empty means postgres with ha.enabled.
+Context: root.
+*/}}
+{{- define "netbird.management.activityEventEngine" -}}
+{{- $values := .Values.backend.split.management -}}
+{{- $engine := toString (default "" (default dict $values.activityEventStore).engine) -}}
+{{- if not (has $engine (list "" "sqlite" "postgres")) -}}
+{{- fail (printf "backend.split.management.activityEventStore.engine must be empty, sqlite or postgres, got %q" $engine) -}}
+{{- end -}}
+{{- if and .Values.ha.enabled (eq $engine "sqlite") -}}
+{{- fail "backend.split.management.activityEventStore.engine: sqlite cannot be used with ha.enabled: every replica must read the same events" -}}
+{{- end -}}
+{{- if and $engine $values.overrideConfig -}}
+{{- fail "backend.split.management.activityEventStore.engine needs the config the chart generates, not overrideConfig; set NB_ACTIVITY_EVENT_STORE_ENGINE in env instead" -}}
+{{- end -}}
+{{- if or (eq $engine "postgres") (and .Values.ha.enabled (not $engine)) -}}
+{{- if ne (toString $values.config.storeConfig.engine) "postgres" -}}
+{{- fail "backend.split.management.activityEventStore.engine: postgres needs backend.split.management.config.storeConfig.engine: postgres: the events go to the main store's database" -}}
+{{- end -}}
+postgres
+{{- else -}}
+{{- $engine -}}
+{{- end -}}
 {{- end -}}
