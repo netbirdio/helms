@@ -88,7 +88,7 @@ task chart:e2e
 
 The peers run in Docker containers on Kind's network, outside the cluster. The suite checks that:
 
-- the dashboard, the API and the embedded IdP answer through the ingress;
+- the dashboard, the API, the embedded IdP and the WebSocket proxies browser clients use answer through the ingress;
 - two peers connect directly, which needs management and signal;
 - an upgrade from `NB_E2E_FROM_VERSION` (default `0.74.0`) to the chart's backends keeps the peers and their connection;
 - two peers forced onto the relay connect through it. This runs after the upgrade: a 0.74.0 management sends peers no relay URLs in the updates it pushes when another peer joins, so relayed connections drop;

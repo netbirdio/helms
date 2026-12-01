@@ -1,7 +1,7 @@
 {{- if .Values.backend.split.management.enabled }}
 {{- if .Values.backend.split.management.ingress.grpc.enabled }}
 {{- $ingress := .Values.backend.split.management.ingress.grpc -}}
-{{- $serviceName := include "netbird.componentName" (dict "root" . "component" "management") -}}
+{{- $serviceName := include "netbird.componentName" (dict "root" . "component" "management-grpc") -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

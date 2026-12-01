@@ -262,7 +262,27 @@ For PostgreSQL, set `storeConfig.engine: postgres` and `storeConfig.dsnRef` (or 
 
 Management keeps its activity events (the audit log) apart from its main store. `backend.split.management.activityEventStore.engine` decides where: `sqlite` in the data directory, or `postgres` in the main store's database, which needs `storeConfig.engine: postgres`. Empty, the default, means `postgres` with `ha.enabled` and management's own default, SQLite, otherwise. With persistence off, SQLite events live in an `emptyDir` and are lost on every restart, so a release on PostgreSQL without persistence should set `postgres`. Events already in SQLite are not moved; see [Turn HA on for a running release](ha.md#turn-ha-on-for-a-running-release) for the migration.
 
-The management `http` port and the signal `grpc` port set `appProtocol: kubernetes.io/h2c` (`service.appProtocol`). Gateway API implementations such as Envoy Gateway need it to send gRPC as HTTP/2 cleartext. Set it to `""` to omit it.
+Management and signal each serve gRPC and HTTP/1.1 on one port. Their main Services, `<fullname>-management` and `<fullname>-signal`, carry both and set no `appProtocol` (`service.appProtocol`, empty by default), so any controller can use them and their type and addresses stay yours.
+
+Controllers that read `appProtocol`, such as Gateway API implementations and Istio, choose the upstream protocol by port, not by request. Each component therefore has two more ClusterIP Services on the same port, one per protocol:
+
+- `<fullname>-<component>-grpc` sets `appProtocol: kubernetes.io/h2c`, so gRPC goes upstream as HTTP/2 cleartext.
+- `<fullname>-<component>-http` sets none, so the rest stays HTTP/1.1. A WebSocket upgrade cannot cross HTTP/2: on an h2c port, the backend answers 426 and a gateway such as Envoy Gateway 502.
+
+Route each path to the Service for its protocol:
+
+| Path | Service |
+| --- | --- |
+| `/api`, `/oauth2`, `/ws-proxy/management` | `<fullname>-management-http` |
+| `/management.ManagementService`, `/management.ProxyService` | `<fullname>-management-grpc` |
+| `/signalexchange.SignalExchange` | `<fullname>-signal-grpc` |
+| `/ws-proxy/signal` | `<fullname>-signal-http` |
+| `/relay` | `<fullname>-relay` |
+| everything else | `<fullname>-dashboard` |
+
+`/ws-proxy/management` and `/ws-proxy/signal` are the WebSocket proxies browser clients reach management and signal through, such as the dashboard's in-browser SSH and RDP. Native clients use gRPC. The chart's ingresses follow the table with their default `hosts`. A `hosts` list of your own replaces the default one, paths included, so repeat every path above that the ingress should carry, such as `/ws-proxy/management`. The HTTP ingresses, `<fullname>-management` and `<fullname>-signal-http`, point at the `-http` Services, and the gRPC ingresses, `<fullname>-management-grpc` and `<fullname>-signal`, at the `-grpc` ones. ingress-nginx ignores `appProtocol` and takes the protocol from its `backend-protocol` annotation instead.
+
+`service.annotations` annotates the main Service only. Settings your ingress controller reads from the backend Service, such as GKE's `cloud.google.com/backend-config`, go in `service.grpcAnnotations` and `service.httpAnnotations`, which annotate the `-grpc` and `-http` Services.
 
 For a `NodePort` STUN Service, `backend.split.relay.stunService.nodePorts` fixes the node port for each STUN port, for example `{"3478": 30478}`. STUN cannot go through a gateway UDP proxy, because peers would learn the proxy address as their reflexive address.
 

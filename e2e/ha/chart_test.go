@@ -17,7 +17,7 @@ func TestChart(t *testing.T) {
 	l := &shared.Lifecycle{Env: env, BackendImage: backendImage}
 	shared.Run(t,
 		shared.Step{Name: "management and signal run two replicas each, not single instance", Run: testReplicas},
-		shared.Step{Name: "the dashboard, the API and the IdP answer through the ingress", Run: l.HTTPRoutes},
+		shared.Step{Name: "the dashboard, the API, the IdP and the WebSocket proxies answer through the ingress", Run: l.HTTPRoutes},
 		shared.Step{Name: "peers connect directly", Run: l.DirectConnection},
 		shared.Step{Name: "peers connect through the relay", Run: l.RelayedConnection},
 		shared.Step{Name: "new peers connect while a management and a signal replica are replaced", Run: testReplicaLoss},

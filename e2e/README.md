@@ -63,7 +63,7 @@ Read [`netbird/chart_test.go`](netbird/chart_test.go). `TestChart` lists the ste
    - Install the chart at the first edition (the package's, or community when enterprise runs with `NB_E2E_FROM_EDITION=community`) from `examples/kind`, with its hostnames swapped for `netbird.e2e.test`, at backend version `NB_E2E_FROM_VERSION`.
    - Activate the account through `POST /api/setup` to get an API token.
 2. **TestChart** (`netbird/chart_test.go` or `enterprise/chart_test.go`; `ha/chart_test.go` is described below):
-   1. HTTP routes: the dashboard, the API and the IdP answer through the ingress.
+   1. HTTP routes: the dashboard, the API, the IdP and the WebSocket proxies answer through the ingress.
    2. Two peers connect directly.
    3. The release is upgraded to the edition under test (community to enterprise, when switching) and its backends to the chart's defaults, and the peers and the credential Secrets survive it.
    4. enterprise only: the enterprise images run, and management starts the enterprise server.

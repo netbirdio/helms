@@ -38,8 +38,8 @@ type Lifecycle struct {
 	alpha, beta, gamma, delta *netbird.Peer
 }
 
-// HTTPRoutes checks what a browser uses: the dashboard, the API and the
-// embedded IdP, all through the ingress.
+// HTTPRoutes checks what a browser uses: the dashboard, the API, the
+// embedded IdP and the WebSocket proxies, all through the ingress.
 func (l *Lifecycle) HTTPRoutes(t *testing.T) {
 	RequireHTTPRoutes(t, l.Env)
 }

@@ -133,7 +133,25 @@ extraManifests:
                 prefix: /management.ManagementService
           route:
             - destination:
-                host: netbird-management
+                host: netbird-management-grpc
+                port:
+                  number: 80
+        # The WebSocket proxies browser clients use, over HTTP/1.1 to the
+        # -http Services: Istio would carry them as HTTP/2 to the -grpc ones.
+        - match:
+            - uri:
+                prefix: /ws-proxy/management
+          route:
+            - destination:
+                host: netbird-management-http
+                port:
+                  number: 80
+        - match:
+            - uri:
+                prefix: /ws-proxy/signal
+          route:
+            - destination:
+                host: netbird-signal-http
                 port:
                   number: 80
         - match:
@@ -149,7 +167,7 @@ extraManifests:
                 prefix: /signalexchange.SignalExchange
           route:
             - destination:
-                host: netbird-signal
+                host: netbird-signal-grpc
                 port:
                   number: 80
   - apiVersion: networking.istio.io/v1
