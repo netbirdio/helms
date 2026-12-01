@@ -32,6 +32,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "netbird.serviceAccountName" (dict "root" . "component" "dashboard" "values" $values) }}
+      automountServiceAccountToken: {{ $values.serviceAccount.automountServiceAccountToken | default false }}
       securityContext:
         {{- include "netbird.securityContext" (dict "root" . "rootless" $values.rootless "kind" "pod" "securityContext" $values.pod.securityContext) | nindent 8 }}
       containers:

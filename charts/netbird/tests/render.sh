@@ -325,10 +325,16 @@ has 'loadBalancerClass: "service.k8s.aws/nlb"' "$(render "${required[@]}" "${stu
 fails_with "backend.split.relay.stunService.loadBalancerClass needs backend.split.relay.stunService.type: LoadBalancer" "${required[@]}" "${stun[@]}" --set backend.split.relay.stunService.type=NodePort --set backend.split.relay.stunService.loadBalancerClass=x
 fails_with "both expose STUN" "${required[@]}" "${stun[@]}" --set backend.split.relay.service.stun=true
 has 'loadBalancerClass: "true"' "$(render "${required[@]}" "${lb[@]}" --set-string backend.split.relay.service.loadBalancerClass=true --show-only templates/split/relay/service.yaml)"
-# 35. Service accounts do not automount a token, and the field stays configurable.
+
+# 35. No pod or created ServiceAccount automounts a token, whichever ServiceAccount the pod runs as; the field stays configurable.
 out="$(render "${required[@]}")"
 test "$(grep -c "^automountServiceAccountToken: false" <<<"$out")" = 4 || { echo "FAIL: want 4 service accounts without an automounted token"; exit 1; }
-out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.automountServiceAccountToken=true --show-only templates/split/relay/serviceaccount.yaml)"
-has "automountServiceAccountToken: true" "$out"
+test "$(grep -c "^      automountServiceAccountToken: false" <<<"$out")" = 4 || { echo "FAIL: want 4 pods without an automounted token"; exit 1; }
+out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.create=false --show-only templates/split/relay/workload.yaml)"
+has "serviceAccountName: default" "$out"; has "automountServiceAccountToken: false" "$out"
+out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.automountServiceAccountToken=null)"
+lacks "automountServiceAccountToken: $" "$out"; lacks "automountServiceAccountToken: true" "$out"
+out="$(render "${required[@]}" --set backend.split.relay.serviceAccount.automountServiceAccountToken=true --show-only templates/split/relay/serviceaccount.yaml --show-only templates/split/relay/workload.yaml)"
+test "$(grep -c "automountServiceAccountToken: true" <<<"$out")" = 2 || { echo "FAIL: want the relay pod and ServiceAccount to mount a token"; exit 1; }
 
 echo "render checks passed"
