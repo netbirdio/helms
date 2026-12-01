@@ -99,6 +99,31 @@ The referenced Secret must exist in the namespace of the component that uses it 
 
 Enable dashboard, management HTTP and gRPC, signal gRPC, and relay ingresses for your ingress controller. Management and signal gRPC ingresses usually need a controller-specific backend-protocol annotation.
 
+## Client addresses behind a proxy
+
+Management takes a client's address from `X-Forwarded-For` (or `X-Real-IP`) when the connection comes from an address in `backend.split.management.config.reverseProxy.trustedPeers`. That address is what management records for the client and rate-limits it by. The default, an empty list, trusts every address: any client can then send the header and choose its own address. Management logs a warning at start-up, and the chart's install notes warn too.
+
+Set `trustedPeers` to the addresses the proxy in front of management connects from:
+
+- An ingress controller or gateway in the cluster: its pods' addresses, usually the cluster's pod network.
+- A load balancer outside the cluster that adds `X-Forwarded-For`: its addresses.
+
+```yaml
+backend:
+  split:
+    management:
+      config:
+        reverseProxy:
+          trustedPeers:
+            - 10.244.0.0/16   # the pod network the ingress controller runs in
+```
+
+The proxy must see the client's own address to pass it on. A load balancer in front of it has to keep the client address, through client IP preservation or the PROXY protocol, or every client looks like the load balancer.
+
+`trustedHTTPProxies` is for more than one proxy in a row: it lists the proxies whose `X-Forwarded-For` entries management skips to reach the client's. `trustedHTTPProxiesCount` skips entries by position instead, and management warns that a wrong count picks the wrong address. To trust every client on purpose, which silences the install notes' warning but not management's, set `trustedPeers` to `["0.0.0.0/0", "::/0"]`.
+
+Tools that render with `helm template`, such as Argo CD, don't show the install notes, so check this setting when you write the values.
+
 ## Install or upgrade
 
 ```bash
