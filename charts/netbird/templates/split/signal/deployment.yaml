@@ -1,7 +1,7 @@
 {{- if .Values.backend.split.signal.enabled }}
 {{- $values := .Values.backend.split.signal -}}
 {{- $name := include "netbird.componentName" (dict "root" . "component" "signal") -}}
-{{- $port := include "netbird.containerPort" (dict "values" $values "rootlessPort" 10000) -}}
+{{- $port := include "netbird.containerPort" (dict "root" . "values" $values "rootlessPort" 10000) -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

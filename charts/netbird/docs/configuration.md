@@ -93,6 +93,24 @@ Keys in `pod.securityContext` and `container.securityContext` replace the rootle
 
 On OpenShift, `restricted-v2` assigns the user and group from the namespace range and rejects fixed IDs outside it, and the stock images cannot bind port 80 as a non-root user, so set `rootless: true` on every component. `global.compatibility.openshift.adaptSecurityContext` drops `runAsUser`, `runAsGroup` and `fsGroup` from the pod security contexts: `auto` (the default) when the cluster serves `security.openshift.io/v1`, `force` always, `disabled` never. `helm template` has no cluster to ask, so GitOps renders for OpenShift should set `force`.
 
+`global.compatibility.openshift.certifiedImages: true` runs the Red Hat certified UBI images of the selected edition, the `-ubi` tags listed in the Red Hat Ecosystem Catalog:
+
+| Component | `community` | `enterprise` |
+| --- | --- | --- |
+| dashboard | `docker.io/netbirdio/dashboard:v2.96.0-ubi` | `docker.io/netbirdio/dashboard:v2.96.0-ubi` |
+| management | `ghcr.io/netbirdio/management:0.82.0-ubi` | `ghcr.io/netbirdio/management-cloud:0.82.0-enterprise.1-ubi` |
+| signal | `ghcr.io/netbirdio/signal:0.82.0-ubi` | `ghcr.io/netbirdio/signal-cloud:0.82.0-enterprise.1-ubi` |
+| relay | `ghcr.io/netbirdio/relay:0.82.0-ubi` | `ghcr.io/netbirdio/relay:0.82.0-ubi` |
+
+The enterprise dashboard is the community UBI image: it has the same digest as `dashboard-cloud`. The UBI images run as non-root, so the setting also applies the rootless defaults to every component, and the dashboard keeps its tag without a `-rootless` suffix. An `image.repository` or `image.tag` you set still wins; keep the `-ubi` suffix, because only those tags are certified.
+
+```bash
+helm upgrade --install netbird ./charts/netbird -f my-values.yaml \
+  --set global.compatibility.openshift.certifiedImages=true
+```
+
+To expose NetBird through OpenShift Routes, see [`examples/openshift`](../examples/openshift). The router gives no HTTP/2, and so no gRPC, to an edge Route on the default certificate. In the example, management and signal terminate TLS behind passthrough Routes.
+
 Without persistence, management mounts an `emptyDir` at its data directory, so a non-root user can write to it.
 
 ## Version-specific values

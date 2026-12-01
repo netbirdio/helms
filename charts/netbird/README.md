@@ -111,7 +111,7 @@ These additive settings require NetBird 0.77.0 or newer and are harmlessly ignor
 - `backend.split.signal.config.pprofAddress`
 - `backend.split.relay.config.trustedProxies`
 
-Provider-specific examples under `examples/nginx-ingress`, `examples/traefik-ingress`, and `examples/istio` use the same split layout.
+Provider-specific examples under `examples/nginx-ingress`, `examples/traefik-ingress`, and `examples/istio` use the same split layout. [`examples/openshift`](examples/openshift) exposes it through OpenShift Routes with the Red Hat certified images.
 
 ## Secrets
 

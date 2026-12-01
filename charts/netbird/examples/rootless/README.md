@@ -54,7 +54,7 @@ backend:
 
 OpenShift's `restricted-v2` SCC assigns the user and group from the namespace range and rejects fixed IDs. With `global.compatibility.openshift.adaptSecurityContext: auto` (the default) the chart drops `runAsUser`, `runAsGroup` and `fsGroup` when the cluster serves `security.openshift.io/v1`. `helm template` cannot detect the cluster, so set it to `force` for GitOps renders.
 
-`restricted-v2` also runs the stock images as a non-root user, so they cannot bind port 80: use this example on OpenShift.
+`restricted-v2` also runs the stock images as a non-root user, so they cannot bind port 80: use this example on OpenShift, or set `global.compatibility.openshift.certifiedImages: true` to run the Red Hat certified UBI images, which are rootless by default (see [Pod security](../../docs/configuration.md#pod-security)).
 
 ## Storage
 

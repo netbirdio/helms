@@ -9,6 +9,11 @@ global:
       # auto detects OpenShift (needs a cluster, so helm template never does),
       # force always drops them, disabled never does.
       adaptSecurityContext: auto
+      # Run the Red Hat certified UBI images (the -ubi tags) of the selected
+      # edition, as listed in the Red Hat Ecosystem Catalog. They run as
+      # non-root, so this also applies the rootless defaults to every component.
+      # An image.repository or image.tag you set still wins.
+      certifiedImages: false
 
 nameOverride: ""
 fullnameOverride: ""
@@ -457,8 +462,10 @@ backend:
       rootless: false
 
       image:
-        repository: netbirdio/relay
-        tag: 0.82.0
+        # Empty picks the edition's image: netbirdio/relay, which both editions run.
+        repository: ""
+        # Empty picks the edition's version; see the README for the defaults.
+        tag: ""
         # Pins the image by digest (sha256:...) and ignores tag when set.
         digest: ""
         pullPolicy: IfNotPresent

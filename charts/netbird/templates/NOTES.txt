@@ -1,0 +1,12 @@
+NetBird {{ .Chart.AppVersion }} ({{ include "netbird.edition" . }} edition) is installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+Check the workloads:
+  kubectl --namespace {{ .Release.Namespace }} get pods,services -l app.kubernetes.io/instance={{ .Release.Name }}
+{{- if not (or .Values.dashboard.ingress.enabled .Values.backend.split.management.ingress.enabled) }}
+
+No ingress is enabled. Expose the dashboard, management, signal and relay
+Services (Ingress, OpenShift Route or Gateway) before peers can connect.
+{{- end }}
+
+Run the chart tests:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}

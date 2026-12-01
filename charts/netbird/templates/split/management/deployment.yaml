@@ -1,7 +1,7 @@
 {{- if .Values.backend.split.management.enabled }}
 {{- $values := .Values.backend.split.management -}}
 {{- $name := include "netbird.componentName" (dict "root" . "component" "management") -}}
-{{- $port := include "netbird.containerPort" (dict "values" $values "rootlessPort" 8080) -}}
+{{- $port := include "netbird.containerPort" (dict "root" . "values" $values "rootlessPort" 8080) -}}
 {{- $credentialsName := printf "%s-credentials" $name -}}
 {{- $relayValues := .Values.backend.split.relay -}}
 {{- $secretEnv := list -}}

@@ -41,16 +41,40 @@ values, which predate the edition key. */}}
 {{- $edition -}}
 {{- end -}}
 
-{{/* Each edition's default image per component; an empty image.repository or image.tag takes these. Bump them together with Chart.yaml's appVersion. */}}
+{{/* "true" when global.compatibility.openshift.certifiedImages selects the Red Hat certified UBI images. Context: root. */}}
+{{- define "netbird.certifiedImages" -}}
+{{- if .Values.global.compatibility.openshift.certifiedImages -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Each edition's default image per component; an empty image.repository or
+image.tag takes these. The -ubi sets are the Red Hat certified images, which
+must match the repositories registered in Red Hat Partner Connect. The
+enterprise edition has no dashboard or relay build of its own: its UBI
+dashboard is the community image (same digest as dashboard-cloud), and both
+editions run the community relay. Bump them together with Chart.yaml's appVersion.
+*/}}
 {{- define "netbird.editionImages" -}}
 community:
   dashboard: {repository: netbirdio/dashboard, tag: v2.96.0}
   management: {repository: netbirdio/management, tag: 0.82.0}
   signal: {repository: netbirdio/signal, tag: 0.82.0}
+  relay: {repository: netbirdio/relay, tag: 0.82.0}
 enterprise:
   dashboard: {repository: ghcr.io/netbirdio/dashboard-cloud, tag: v2.96.0}
   management: {repository: ghcr.io/netbirdio/management-cloud, tag: 0.82.0-enterprise.1}
   signal: {repository: ghcr.io/netbirdio/signal-cloud, tag: 0.82.0-enterprise.1}
+  relay: {repository: netbirdio/relay, tag: 0.82.0}
+community-ubi:
+  dashboard: {repository: docker.io/netbirdio/dashboard, tag: v2.96.0-ubi}
+  management: {repository: ghcr.io/netbirdio/management, tag: 0.82.0-ubi}
+  signal: {repository: ghcr.io/netbirdio/signal, tag: 0.82.0-ubi}
+  relay: {repository: ghcr.io/netbirdio/relay, tag: 0.82.0-ubi}
+enterprise-ubi:
+  dashboard: {repository: docker.io/netbirdio/dashboard, tag: v2.96.0-ubi}
+  management: {repository: ghcr.io/netbirdio/management-cloud, tag: 0.82.0-enterprise.1-ubi}
+  signal: {repository: ghcr.io/netbirdio/signal-cloud, tag: 0.82.0-enterprise.1-ubi}
+  relay: {repository: ghcr.io/netbirdio/relay, tag: 0.82.0-ubi}
 {{- end -}}
 
 {{/* Image reference: [global.imageRegistry/]repository, then @digest or :tag, with tagSuffix appended unless the tag already ends with it. With component, an empty repository or tag takes the edition's default. Context: root, image, component (optional), tagSuffix (optional). */}}
@@ -65,11 +89,12 @@ chart's defaults) would keep the community build, or ask the enterprise reposito
 for a tag it does not have. */ -}}
 {{- $community := index $editions "community" . -}}
 {{- $enterprise := index $editions "enterprise" . -}}
-{{- if or (eq (toString $image.repository) $community.repository) (and (ne $community.tag $enterprise.tag) (eq (toString $image.tag) $community.tag)) -}}
+{{- if or (and (ne $community.repository $enterprise.repository) (eq (toString $image.repository) $community.repository)) (and (ne $community.tag $enterprise.tag) (eq (toString $image.tag) $community.tag)) -}}
 {{- fail (printf "%s.image (repository %q, tag %q) is the community image; with edition: enterprise, clear its repository, tag and digest (see docs/enterprise.md)" (ternary "dashboard" (printf "backend.split.%s" .) (eq . "dashboard")) (toString (default "" $image.repository)) (toString (default "" $image.tag))) -}}
 {{- end -}}
 {{- end -}}
-{{- $default := index $editions $edition . -}}
+{{- $set := printf "%s%s" $edition (ternary "-ubi" "" (eq (include "netbird.certifiedImages" $.root) "true")) -}}
+{{- $default := index $editions $set . -}}
 {{- $image = merge (dict "repository" (default $default.repository $image.repository) "tag" (default $default.tag (toString (default "" $image.tag)))) $image -}}
 {{- end -}}
 {{- $repository := $image.repository -}}
@@ -104,14 +129,14 @@ seccompProfile:
 {{- end -}}
 
 {{/*
-Security context: the rootless defaults when rootless is set, then each key of
+Security context: the rootless defaults when rootless or certifiedImages is set, then each key of
 securityContext replaces its default (null removes it). Pod contexts lose
 runAsUser, runAsGroup and fsGroup on OpenShift.
 Context: root, rootless, kind (pod, backendPod or container), securityContext.
 */}}
 {{- define "netbird.securityContext" -}}
 {{- $context := dict -}}
-{{- if .rootless -}}
+{{- if or .rootless (include "netbird.certifiedImages" .root) -}}
 {{- $context = include "netbird.rootlessSecurityContext" . | fromYaml -}}
 {{- end -}}
 {{- range $key, $value := default dict .securityContext -}}
@@ -133,11 +158,11 @@ Context: root, rootless, kind (pod, backendPod or container), securityContext.
 {{- toYaml $context -}}
 {{- end -}}
 
-{{/* Container port: container.port, else rootlessPort when rootless, else 80. Context: values, rootlessPort. */}}
+{{/* Container port: container.port, else rootlessPort when rootless or certifiedImages, else 80. Context: root, values, rootlessPort. */}}
 {{- define "netbird.containerPort" -}}
 {{- if not (kindIs "invalid" .values.container.port) -}}
 {{- .values.container.port -}}
-{{- else if .values.rootless -}}
+{{- else if or .values.rootless (include "netbird.certifiedImages" .root) -}}
 {{- .rootlessPort -}}
 {{- else -}}
 80
