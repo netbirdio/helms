@@ -168,6 +168,14 @@ lacks "readOnlyRootFilesystem" "$out"; has "allowPrivilegeEscalation: false" "$o
 # Management's /tmp follows a read-only root filesystem however it comes about: certified images, or set by hand.
 has "mountPath: /tmp" "$(render "${required[@]}" --set global.compatibility.openshift.certifiedImages=true --show-only templates/split/management/deployment.yaml)"
 has "mountPath: /tmp" "$(render "${required[@]}" --set backend.split.management.container.securityContext.readOnlyRootFilesystem=true --show-only templates/split/management/deployment.yaml)"
+# Your own /tmp, under any name, replaces the chart's; a volume of yours named tmp does not collide with it.
+own=(--set backend.split.management.rootless=true --set 'backend.split.management.volumes[0].name=scratch' --set 'backend.split.management.volumes[0].emptyDir.medium=Memory' --set 'backend.split.management.volumeMounts[0].name=scratch' --set 'backend.split.management.volumeMounts[0].mountPath=/tmp/')
+out="$(render "${required[@]}" "${own[@]}" --show-only templates/split/management/deployment.yaml)"
+test "$(grep -c "mountPath: /tmp" <<<"$out")" = 1 || { echo "FAIL: want only your own /tmp mount"; exit 1; }
+lacks "netbird-tmp" "$out"
+out="$(render "${required[@]}" --set backend.split.management.rootless=true --set 'backend.split.management.volumes[0].name=tmp' --set 'backend.split.management.volumes[0].emptyDir.medium=Memory' --show-only templates/split/management/deployment.yaml)"
+test "$(grep -c "name: tmp$" <<<"$out")" = 1 || { echo "FAIL: want one volume named tmp, yours"; exit 1; }
+has "name: netbird-tmp" "$out"
 
 # 20d. A rootless dashboard runs the -rootless variant of the default tag; a tag or digest you set is used as written.
 has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$(render "${required[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
