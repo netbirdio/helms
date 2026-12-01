@@ -167,18 +167,7 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if $values.topologySpreadConstraints }}
-      topologySpreadConstraints:
-        {{- toYaml $values.topologySpreadConstraints | nindent 8 }}
-      {{- else if $perPod }}
-      topologySpreadConstraints:
-        {{- range $key := list "topology.kubernetes.io/zone" "kubernetes.io/hostname" }}
-        - maxSkew: 1
-          topologyKey: {{ $key }}
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              {{- include "netbird.selectorLabels" (dict "root" $ "component" "relay") | nindent 14 }}
-        {{- end }}
+      {{- with include "netbird.topologySpreadConstraints" (dict "root" . "component" "relay" "values" $values "spread" $perPod) }}
+      {{- . | trim | nindent 6 }}
       {{- end }}
 {{- end }}

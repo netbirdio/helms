@@ -277,6 +277,17 @@ grep -A4 "name: NB_CACHE_REDIS_ADDRESS" <<<"$management" | grep -qF 'key: "redis
 grep -A4 "name: NB_NATS_ENDPOINTS" <<<"$management" | grep -qF 'key: "nats-urls"' || { echo "FAIL: NB_NATS_ENDPOINTS"; exit 1; }
 grep -A4 "name: NATS_ENDPOINTS" <<<"$signal" | grep -qF 'key: "nats-urls"' || { echo "FAIL: signal NATS_ENDPOINTS"; exit 1; }
 lacks "kind: PersistentVolumeClaim" "$out"
+# Replicas spread softly over zones and nodes and get a PodDisruptionBudget; a raw value replaces the defaults.
+for c in management signal; do
+  has "topologyKey: topology.kubernetes.io/zone" "$(render "${required[@]}" "${ha[@]}" --show-only templates/split/$c/deployment.yaml)"
+  has "kind: PodDisruptionBudget" "$(render "${required[@]}" "${ha[@]}" --show-only templates/split/$c/pdb.yaml)"
+done
+custom="$(render "${required[@]}" "${ha[@]}" --set 'backend.split.management.topologySpreadConstraints[0].topologyKey=example.com/rack' --set 'backend.split.management.topologySpreadConstraints[0].maxSkew=2' --set 'backend.split.management.topologySpreadConstraints[0].whenUnsatisfiable=DoNotSchedule' --show-only templates/split/management/deployment.yaml)"
+has "topologyKey: example.com/rack" "$custom"; lacks "topologyKey: topology.kubernetes.io/zone" "$custom"
+lacks "kind: PodDisruptionBudget" "$(render "${required[@]}" "${ha[@]}" --set backend.split.signal.podDisruptionBudget.enabled=false --show-only templates/split/signal/pdb.yaml 2>/dev/null || true)"
+single="$(render "${required[@]}")"
+lacks "topologySpreadConstraints" "$(render "${required[@]}" --show-only templates/split/management/deployment.yaml)"
+lacks "name: t-netbird-management" "$(awk '/^kind: PodDisruptionBudget/,/^---/' <<<"$single")"
 # Inline URLs: Redis goes to the credentials Secret, signal reads NATS as a plain value.
 inline=(--set ha.redis.urlRef=null --set ha.redis.url=redis://:p@redis:6379 --set ha.nats.urlsRef=null --set "ha.nats.urls={nats://a:4222,nats://b:4222}")
 out="$(render "${required[@]}" "${ha[@]}" "${inline[@]}")"

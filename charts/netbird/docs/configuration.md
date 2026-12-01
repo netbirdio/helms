@@ -282,7 +282,7 @@ The shared `<fullname>-relay` Service is not rendered in per-pod mode, so a Serv
 
 Management advertises every pod's address: `backend.split.management.config.relay.addresses` is replaced by the template rendered for ordinals `0` to `replicaCount - 1`. A client connects to the first relay that answers as its home relay, and dials a peer's relay when it differs from its own. When management runs in another release, set its `addresses` to the same list yourself.
 
-Without `topologySpreadConstraints`, relay pods spread softly (`ScheduleAnyway`) over zones and nodes, so a node drain takes down one relay at a time. Setting `topologySpreadConstraints` replaces those defaults, in per-pod mode and otherwise.
+Without `topologySpreadConstraints`, relay pods spread softly (`ScheduleAnyway`) over zones and nodes, so a node drain takes down one relay at a time. Setting `topologySpreadConstraints` replaces those defaults, in per-pod mode and otherwise. Management and signal get the same defaults with more than one replica; see [High availability](ha.md#spread-and-disruption-budgets).
 
 `%d` must be in the hostname. Clients connect to `wss://<host>/relay` whatever path the address carries, and every pod serves the same port, so `rels://netbird.example.com:443/relay-%d` or `rels://netbird.example.com:44%d/relay` would send every peer to any pod; the render rejects both. For the same reason, `service.externalIPs` is rejected with more than one per-pod relay: every per-pod Service would claim the same IP and port.
 
