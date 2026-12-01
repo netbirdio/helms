@@ -298,6 +298,8 @@ has "name: quic" "$out"; has "protocol: UDP" "$out"; has "name: stun-3478" "$out
 has "protocol: UDP" "$(render "${required[@]}" "${quic[@]}" --show-only templates/split/relay/workload.yaml)"
 lacks "stun-3478" "$(render "${required[@]}" --set backend.split.relay.service.stun=true --show-only templates/split/relay/service.yaml)"
 fails_with "backend.split.relay.service.quic needs relay TLS" "${required[@]}" --set backend.split.relay.service.quic=true
+fails_with "backend.split.relay.service.quic needs relay TLS" "${required[@]}" --set backend.split.relay.service.quic=true --set backend.split.relay.config.tls.certFile=/c/tls.crt
+has "name: quic" "$(render "${required[@]}" --set backend.split.relay.service.quic=true --set 'backend.split.relay.container.cmd.args={--tls-cert-file=/c/tls.crt,--tls-key-file=/c/tls.key}' --show-only templates/split/relay/workload.yaml)"
 lacks "name: quic" "$(render "${required[@]}" --show-only templates/split/relay/service.yaml)"
 
 echo "render checks passed"
