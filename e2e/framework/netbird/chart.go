@@ -24,7 +24,7 @@ const exampleDomain = "netbird.localhost"
 var chartDir = framework.ChartDir("netbird")
 
 // CommunityVersion is the community release an enterprise version such as
-// 0.82.0-enterprise.1 is built on, and any other version unchanged. The
+// 0.84.1-enterprise.1 is built on, and any other version unchanged. The
 // community images (the community edition's, the relay, the client) use it.
 func CommunityVersion(version string) string {
 	base, _, _ := strings.Cut(version, "-enterprise.")

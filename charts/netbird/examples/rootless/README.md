@@ -29,7 +29,7 @@ helm upgrade --install netbird ./charts/netbird \
 
 The label is optional: it makes Kubernetes reject any pod that does not meet the standard.
 
-A rootless dashboard runs the `-rootless` variant of `dashboard.image.tag`: `v2.96.0` renders `v2.96.0-rootless`, and a tag that already ends in `-rootless` is used as is. The variants are published from `v2.95.0`. `dashboard.image.digest` is used as given, so it must be the digest of a rootless image.
+A rootless dashboard runs the `-rootless` variant of `dashboard.image.tag`: `v2.100.0` renders `v2.100.0-rootless`, and a tag that already ends in `-rootless` is used as is. The variants are published from `v2.95.0`. `dashboard.image.digest` is used as given, so it must be the digest of a rootless image.
 
 `rootless` can be set per component, for example to keep a custom root dashboard image while the backend runs rootless.
 

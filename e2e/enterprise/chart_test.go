@@ -30,7 +30,7 @@ func TestChart(t *testing.T) {
 // they came up: the -cloud management, signal and dashboard, and the
 // community relay, which has no enterprise build.
 func testEnterpriseImages(t *testing.T) {
-	images := map[string]string{"netbird-dashboard": "ghcr.io/netbirdio/dashboard-cloud:v2.96.0"}
+	images := map[string]string{"netbird-dashboard": "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"}
 	if env.Rootless {
 		images["netbird-dashboard"] += "-rootless"
 	}
