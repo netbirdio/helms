@@ -4,10 +4,10 @@
 
 | Component  | Image                                                    | Environment                                                         |
 |------------|----------------------------------------------------------|---------------------------------------------------------------------|
-| management | `ghcr.io/netbirdio/management-cloud:0.82.0-enterprise.1` | `NB_SINGLE_INSTANCE_MODE=true`, `NETBIRD_ENCRYPTION_KEY` ([see below](#encryption-key)) |
-| signal     | `ghcr.io/netbirdio/signal-cloud:0.82.0-enterprise.1`     | `SINGLE_NODE_MODE=true`                                             |
-| relay      | `netbirdio/relay:0.82.0` (no enterprise build)           | —                                                                   |
-| dashboard  | `ghcr.io/netbirdio/dashboard-cloud:v2.96.0`              | —                                                                   |
+| management | `ghcr.io/netbirdio/management-cloud:0.84.1-enterprise.1` | `NB_SINGLE_INSTANCE_MODE=true`, `NETBIRD_ENCRYPTION_KEY` ([see below](#encryption-key)) |
+| signal     | `ghcr.io/netbirdio/signal-cloud:0.84.1-enterprise.1`     | `SINGLE_NODE_MODE=true`                                             |
+| relay      | `netbirdio/relay:0.84.1` (no enterprise build)           | —                                                                   |
+| dashboard  | `ghcr.io/netbirdio/dashboard-cloud:v2.100.0`             | —                                                                   |
 
 The enterprise edition runs single instance by default: one replica of management and of signal. The chart fails to render with `replicaCount` above 1 on either, unless [high availability](ha.md) is on, which shares their state through PostgreSQL, Redis and NATS you host. With a PostgreSQL store, the enterprise integrations store uses the same database (`NETBIRD_CLOUD_POSTGRES_DSN`); with SQLite it stays in management's data directory. To give it a database of its own, set `NETBIRD_CLOUD_POSTGRES_DSN` in `env`, `envRaw` or `envFromSecret`, and the chart leaves it to you. Releases from the 2.0.0 release candidates before this setting kept the integrations store in SQLite even on PostgreSQL; upgrading points it at the main database without moving what SQLite holds, so migrate it first if it holds integrations you need.
 
@@ -27,7 +27,7 @@ Then install with the guide's command:
 helm upgrade --install netbird charts/netbird --namespace netbird --create-namespace --values values-production.yaml --wait
 ```
 
-An `image.repository` or `image.tag` you set wins over the edition's default, for example to pull from a mirror. Leave both empty to follow the edition. A community repository or tag (`netbirdio/management`, `0.82.0`) fails the render, since it would keep the community build or ask the enterprise repository for a tag it does not have.
+An `image.repository` or `image.tag` you set wins over the edition's default, for example to pull from a mirror. Leave both empty to follow the edition. A community repository or tag (`netbirdio/management`, `0.84.1`) fails the render, since it would keep the community build or ask the enterprise repository for a tag it does not have.
 
 `global.imageRegistry` is prefixed to the full repository, so a mirror serves the enterprise images under `<registry>/ghcr.io/netbirdio/` and the community ones under `<registry>/netbirdio/`. That matches a pull-through cache per upstream registry. To use one flat layout instead, set each component's `image.repository`.
 
@@ -70,19 +70,19 @@ The end-to-end suite runs this switch: `NB_E2E_FROM_EDITION=community task chart
 - **Back up first**, before the version upgrade below. Going back to the community edition after the switch is not supported; restoring this backup is the way back. Back up both management databases:
   - **Store:** with the default SQLite store, snapshot the management volume (`<release>-management` PersistentVolumeClaim). With Postgres, dump the database.
   - **Embedded IdP:** by default it keeps `idp.db` on the same volume, even when the store is on Postgres, so snapshot the volume too. With `embeddedIdp.storage.type: postgres`, dump that database instead.
-- **Same backend version.** Management and signal must run the version the enterprise build is based on: `0.82.0` for `0.82.0-enterprise.1`. If your release pins an older version, upgrade it on the community edition first. A pinned `image.digest` wins over the tag, so clear it too:
+- **Same backend version.** Management and signal must run the version the enterprise build is based on: `0.84.1` for `0.84.1-enterprise.1`. If your release pins an older version, upgrade it on the community edition first. A pinned `image.digest` wins over the tag, so clear it too:
 
   ```bash
   helm upgrade netbird charts/netbird --namespace netbird --reuse-values \
-    --set backend.split.management.image.tag=0.82.0 \
+    --set backend.split.management.image.tag=0.84.1 \
     --set backend.split.management.image.digest=null \
-    --set backend.split.signal.image.tag=0.82.0 \
+    --set backend.split.signal.image.tag=0.84.1 \
     --set backend.split.signal.image.digest=null
   kubectl get deployments --namespace netbird \
     -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image'
   ```
 
-  Management and signal must both show `0.82.0`. If your release runs a newer version than the enterprise default, wait for a chart release at that version; never move the store to an older management.
+  Management and signal must both show `0.84.1`. If your release runs a newer version than the enterprise default, wait for a chart release at that version; never move the store to an older management.
 - **No MySQL.** NetBird 0.82.0 removed the MySQL store: management refuses to start with it, and the chart refuses to render it. On MySQL, [migrate to PostgreSQL](https://docs.netbird.io/selfhosted/migration/mysql-to-postgresql) while still on 0.81.x, with the tool from the [v0.81.5 release](https://github.com/netbirdio/netbird/releases/tag/v0.81.5), before the upgrade above.
 - **Single instance.** Set `replicaCount` to 1 for management and signal. Turn on [high availability](ha.md) after the switch, if you want it.
 

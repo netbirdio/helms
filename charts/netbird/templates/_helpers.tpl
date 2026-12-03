@@ -56,25 +56,25 @@ editions run the community relay. Bump them together with Chart.yaml's appVersio
 */}}
 {{- define "netbird.editionImages" -}}
 community:
-  dashboard: {repository: netbirdio/dashboard, tag: v2.96.0}
-  management: {repository: netbirdio/management, tag: 0.82.0}
-  signal: {repository: netbirdio/signal, tag: 0.82.0}
-  relay: {repository: netbirdio/relay, tag: 0.82.0}
+  dashboard: {repository: netbirdio/dashboard, tag: v2.100.0}
+  management: {repository: netbirdio/management, tag: 0.84.1}
+  signal: {repository: netbirdio/signal, tag: 0.84.1}
+  relay: {repository: netbirdio/relay, tag: 0.84.1}
 enterprise:
-  dashboard: {repository: ghcr.io/netbirdio/dashboard-cloud, tag: v2.96.0}
-  management: {repository: ghcr.io/netbirdio/management-cloud, tag: 0.82.0-enterprise.1}
-  signal: {repository: ghcr.io/netbirdio/signal-cloud, tag: 0.82.0-enterprise.1}
-  relay: {repository: netbirdio/relay, tag: 0.82.0}
+  dashboard: {repository: ghcr.io/netbirdio/dashboard-cloud, tag: v2.100.0}
+  management: {repository: ghcr.io/netbirdio/management-cloud, tag: 0.84.1-enterprise.1}
+  signal: {repository: ghcr.io/netbirdio/signal-cloud, tag: 0.84.1-enterprise.1}
+  relay: {repository: netbirdio/relay, tag: 0.84.1}
 community-ubi:
-  dashboard: {repository: docker.io/netbirdio/dashboard, tag: v2.96.0-ubi}
-  management: {repository: ghcr.io/netbirdio/management, tag: 0.82.0-ubi}
-  signal: {repository: ghcr.io/netbirdio/signal, tag: 0.82.0-ubi}
-  relay: {repository: ghcr.io/netbirdio/relay, tag: 0.82.0-ubi}
+  dashboard: {repository: docker.io/netbirdio/dashboard, tag: v2.100.0-ubi}
+  management: {repository: ghcr.io/netbirdio/management, tag: 0.84.1-ubi}
+  signal: {repository: ghcr.io/netbirdio/signal, tag: 0.84.1-ubi}
+  relay: {repository: ghcr.io/netbirdio/relay, tag: 0.84.1-ubi}
 enterprise-ubi:
-  dashboard: {repository: docker.io/netbirdio/dashboard, tag: v2.96.0-ubi}
-  management: {repository: ghcr.io/netbirdio/management-cloud, tag: 0.82.0-enterprise.1-ubi}
-  signal: {repository: ghcr.io/netbirdio/signal-cloud, tag: 0.82.0-enterprise.1-ubi}
-  relay: {repository: ghcr.io/netbirdio/relay, tag: 0.82.0-ubi}
+  dashboard: {repository: docker.io/netbirdio/dashboard, tag: v2.100.0-ubi}
+  management: {repository: ghcr.io/netbirdio/management-cloud, tag: 0.84.1-enterprise.1-ubi}
+  signal: {repository: ghcr.io/netbirdio/signal-cloud, tag: 0.84.1-enterprise.1-ubi}
+  relay: {repository: ghcr.io/netbirdio/relay, tag: 0.84.1-ubi}
 {{- end -}}
 
 {{/* Image reference: [global.imageRegistry/]repository, then @digest or :tag. tagSuffix is appended to the default tag only (an image tag left empty for the edition to pick): a tag you set is used as written. With component, an empty repository or tag takes the edition's default. Context: root, image, component (optional), tagSuffix (optional). */}}

@@ -17,8 +17,8 @@ Focused guides: [installation](docs/installation.md), [configuration and secrets
 
 | Chart | Tested backend versions | Default backend | Dashboard |
 | --- | --- | --- | --- |
-| `2.0.0` | `0.74.0`–`0.82.0` | `0.82.0` | `v2.96.0` |
-| `2.0.0`, `edition: enterprise` | `0.82.0-enterprise.1` | `0.82.0-enterprise.1` | `v2.96.0` (`dashboard-cloud`) |
+| `2.0.0` | `0.74.0`–`0.84.1` | `0.84.1` | `v2.100.0` |
+| `2.0.0`, `edition: enterprise` | `0.84.1-enterprise.1` | `0.84.1-enterprise.1` | `v2.100.0` (`dashboard-cloud`) |
 
 Backend versions apply to the management, signal, and relay images. The dashboard has an independent compatibility pin and is not derived from the chart `appVersion`.
 
@@ -100,8 +100,8 @@ The complete value surface, including probes, scheduling, persistence, services,
 The chart always renders separate management, signal, and relay workloads:
 
 - `backend.split.management.config` is serialized as `management.json` and mounted at `/etc/netbird/management.json`.
-- `backend.split.signal.config` is translated to signal command-line flags supported by NetBird 0.74.0 through 0.82.0.
-- `backend.split.relay.config` is translated to relay command-line flags and Secret-backed environment supported by NetBird 0.74.0 through 0.82.0.
+- `backend.split.signal.config` is translated to signal command-line flags supported by NetBird 0.74.0 through 0.84.1.
+- `backend.split.relay.config` is translated to relay command-line flags and Secret-backed environment supported by NetBird 0.74.0 through 0.84.1.
 
 Only management supports `overrideConfig`. It replaces the generated `management.json`; provide any variables needed by the override through `env`, `envRaw`, or `envFromSecret`. Signal and relay deliberately expose typed values and portable runtime arguments instead of raw config-file overrides.
 

@@ -133,7 +133,7 @@ out="$(render "${required[@]}")"
 lacks "runAsNonRoot" "$out"
 lacks "readOnlyRootFilesystem" "$out"; lacks "mountPath: /tmp" "$out"
 test "$(grep -c "containerPort: 80$" <<<"$out")" = 3 || { echo "FAIL: want port 80 on dashboard, management and signal"; exit 1; }
-has 'image: "netbirdio/dashboard:v2.96.0"' "$out"
+has 'image: "netbirdio/dashboard:v2.100.0"' "$out"
 
 # 20b. examples/rootless: restricted Pod Security; OpenShift drops the fixed IDs.
 rootless=(--values "$chart/examples/rootless/values.yaml")
@@ -145,7 +145,7 @@ test "$(grep -c "readOnlyRootFilesystem: true" <<<"$out")" = 3 || { echo "FAIL: 
 test "$(grep -c "mountPath: /tmp$" <<<"$out")" = 1 || { echo "FAIL: want /tmp on management only"; exit 1; }
 test "$(grep -c "containerPort: 8080$" <<<"$out")" = 2 || { echo "FAIL: want port 8080 on dashboard and management"; exit 1; }
 has "containerPort: 10000" "$out"
-has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$out"
+has 'image: "netbirdio/dashboard:v2.100.0-rootless"' "$out"
 ! grep -qE "containerPort: (80|443)$" <<<"$out" || { echo "FAIL: privileged container port"; exit 1; }
 out="$(render "${required[@]}" "${rootless[@]}" --api-versions security.openshift.io/v1)"
 lacks "runAsUser" "$out"; lacks "runAsGroup" "$out"; lacks "fsGroup" "$out"
@@ -182,11 +182,11 @@ test "$(grep -c "mountPath: /tmp" <<<"$out")" = 1 || { echo "FAIL: want only the
 lacks "netbird-tmp" "$out"
 
 # 20d. A rootless dashboard runs the -rootless variant of the default tag; a tag or digest you set is used as written.
-has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$(render "${required[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
+has 'image: "netbirdio/dashboard:v2.100.0-rootless"' "$(render "${required[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
 has 'image: "netbirdio/dashboard:build-abc123"' "$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.tag=build-abc123 --show-only templates/dashboard/deployment.yaml)"
-has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0-rootless"' "$(render "${required[@]}" --set edition=enterprise --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
-out="$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.tag=v2.96.0-rootless --show-only templates/dashboard/deployment.yaml)"
-has 'image: "netbirdio/dashboard:v2.96.0-rootless"' "$out"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0-rootless"' "$(render "${required[@]}" --set edition=enterprise --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
+out="$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.tag=v2.100.0-rootless --show-only templates/dashboard/deployment.yaml)"
+has 'image: "netbirdio/dashboard:v2.100.0-rootless"' "$out"
 out="$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.digest=sha256:abc --show-only templates/dashboard/deployment.yaml)"
 has 'image: "netbirdio/dashboard@sha256:abc"' "$out"
 
@@ -248,27 +248,27 @@ has "name: t-netbird-relay-metrics" "$out"; lacks "pod-name" "$out"
 
 # 27. Editions: empty image fields take the edition's defaults; the relay has no enterprise build.
 out="$(render "${required[@]}")"
-has 'image: "netbirdio/management:0.82.0"' "$out"; has 'image: "netbirdio/signal:0.82.0"' "$out"
+has 'image: "netbirdio/management:0.84.1"' "$out"; has 'image: "netbirdio/signal:0.84.1"' "$out"
 lacks NB_SINGLE_INSTANCE_MODE "$out"; lacks SINGLE_NODE_MODE "$out"; lacks NETBIRD_ENCRYPTION_KEY "$out"
 enterprise=(--set edition=enterprise)
 out="$(render "${required[@]}" "${enterprise[@]}")"
-has 'image: "ghcr.io/netbirdio/management-cloud:0.82.0-enterprise.1"' "$out"
-has 'image: "ghcr.io/netbirdio/signal-cloud:0.82.0-enterprise.1"' "$out"
-has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0"' "$out"
-has 'image: "netbirdio/relay:0.82.0"' "$out"
-has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0-rootless"' "$(render "${required[@]}" "${enterprise[@]}" --set dashboard.rootless=true)"
-has 'image: "ghcr.io/netbirdio/management-cloud:0.82.0-enterprise.2"' "$(render "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.tag=0.82.0-enterprise.2)"
-has 'image: "mirror.example.com/management-cloud:0.82.0-enterprise.1"' "$(render "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.repository=mirror.example.com/management-cloud)"
+has 'image: "ghcr.io/netbirdio/management-cloud:0.84.1-enterprise.1"' "$out"
+has 'image: "ghcr.io/netbirdio/signal-cloud:0.84.1-enterprise.1"' "$out"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$out"
+has 'image: "netbirdio/relay:0.84.1"' "$out"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0-rootless"' "$(render "${required[@]}" "${enterprise[@]}" --set dashboard.rootless=true)"
+has 'image: "ghcr.io/netbirdio/management-cloud:0.84.1-enterprise.2"' "$(render "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.tag=0.84.1-enterprise.2)"
+has 'image: "mirror.example.com/management-cloud:0.84.1-enterprise.1"' "$(render "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.repository=mirror.example.com/management-cloud)"
 fails_with "must be one of" "${required[@]}" --set edition=pro
 # A community image left in the values fails under enterprise, instead of keeping
 # the community build or asking the enterprise repository for a community tag.
 fails_with "backend.split.management.image (repository \"netbirdio/management\", tag \"\") is the community image" "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.repository=netbirdio/management
-fails_with "backend.split.signal.image (repository \"\", tag \"0.82.0\") is the community image" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.image.tag=0.82.0
+fails_with "backend.split.signal.image (repository \"\", tag \"0.84.1\") is the community image" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.image.tag=0.84.1
 fails_with "dashboard.image (repository \"netbirdio/dashboard\"" "${required[@]}" "${enterprise[@]}" --set dashboard.image.repository=netbirdio/dashboard
 # The dashboard tag is the same in both editions, so a leftover one is fine.
-has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0"' "$(render "${required[@]}" "${enterprise[@]}" --set dashboard.image.tag=v2.96.0 --show-only templates/dashboard/deployment.yaml)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$(render "${required[@]}" "${enterprise[@]}" --set dashboard.image.tag=v2.100.0 --show-only templates/dashboard/deployment.yaml)"
 # A release from before the edition key (helm upgrade --reuse-values) renders as community.
-has "image: \"netbirdio/management:0.82.0\"" "$(render "${required[@]}" --set edition=null --show-only templates/split/management/deployment.yaml)"
+has "image: \"netbirdio/management:0.84.1\"" "$(render "${required[@]}" --set edition=null --show-only templates/split/management/deployment.yaml)"
 
 # 28. Enterprise environment: single instance, and the integrations store shares the datastore key.
 grep -A1 "name: NB_SINGLE_INSTANCE_MODE" <<<"$out" | grep -qF '"true"' || { echo "FAIL: NB_SINGLE_INSTANCE_MODE"; exit 1; }
@@ -294,25 +294,25 @@ render "${enterprise[@]}" --values "$chart/examples/kind/values.yaml" >/dev/null
 # 30. helm test: a restricted pod curls the dashboard and management Services, from the edition's dashboard image without -rootless.
 tests() { helm template t "$chart" --namespace netbird "${required[@]}" --show-only templates/tests/test-connection.yaml "$@"; }
 out="$(tests --set dashboard.rootless=true)"
-has "helm.sh/hook: test" "$out"; has 'image: "netbirdio/dashboard:v2.96.0"' "$out"
+has "helm.sh/hook: test" "$out"; has 'image: "netbirdio/dashboard:v2.100.0"' "$out"
 has "http://t-netbird-dashboard.netbird.svc:80/" "$out"; has "http://t-netbird-management.netbird.svc:80/" "$out"
 has "runAsNonRoot: true" "$out"; has "runAsUser: 65532" "$out"
 lacks "runAsUser" "$(tests --api-versions security.openshift.io/v1)"
-has 'image: "netbirdio/dashboard:v2.96.0"' "$(tests --set dashboard.image.tag=v2.96.0-rootless --set dashboard.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000)"
-has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0"' "$(tests --set edition=enterprise --set backend.split.management.config.dataStoreEncryptionKey=k --set dashboard.enabled=false --set dashboard.image.repository=netbirdio/dashboard)"
-has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.96.0"' "$(tests --set edition=enterprise)"
+has 'image: "netbirdio/dashboard:v2.100.0"' "$(tests --set dashboard.image.tag=v2.100.0-rootless --set dashboard.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$(tests --set edition=enterprise --set backend.split.management.config.dataStoreEncryptionKey=k --set dashboard.enabled=false --set dashboard.image.repository=netbirdio/dashboard)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$(tests --set edition=enterprise)"
 lacks "t-netbird-dashboard" "$(tests --set dashboard.enabled=false)"
 ! tests --set dashboard.enabled=false --set backend.split.management.enabled=false >/dev/null 2>&1 || { echo "FAIL: test pod without dashboard and management"; exit 1; }
 
 # 31. certifiedImages: each edition's Red Hat certified -ubi images, rootless, with no privileged port; a set image still wins.
 certified=(--set global.compatibility.openshift.certifiedImages=true --api-versions security.openshift.io/v1)
 out="$(render "${required[@]}" "${certified[@]}")"
-for i in docker.io/netbirdio/dashboard:v2.96.0-ubi ghcr.io/netbirdio/management:0.82.0-ubi ghcr.io/netbirdio/signal:0.82.0-ubi ghcr.io/netbirdio/relay:0.82.0-ubi; do has "image: \"$i\"" "$out"; done
+for i in docker.io/netbirdio/dashboard:v2.100.0-ubi ghcr.io/netbirdio/management:0.84.1-ubi ghcr.io/netbirdio/signal:0.84.1-ubi ghcr.io/netbirdio/relay:0.84.1-ubi; do has "image: \"$i\"" "$out"; done
 test "$(grep -c "runAsNonRoot: true" <<<"$out")" = 4 || { echo "FAIL: want runAsNonRoot on 4 pods"; exit 1; }
 ! grep -qE "containerPort: (80|443)$" <<<"$out" || { echo "FAIL: privileged container port"; exit 1; }
 lacks "runAsUser" "$out"
 out="$(render "${required[@]}" "${certified[@]}" --set edition=enterprise --set dashboard.rootless=true)"
-for i in docker.io/netbirdio/dashboard:v2.96.0-ubi ghcr.io/netbirdio/management-cloud:0.82.0-enterprise.1-ubi ghcr.io/netbirdio/signal-cloud:0.82.0-enterprise.1-ubi ghcr.io/netbirdio/relay:0.82.0-ubi; do has "image: \"$i\"" "$out"; done
+for i in docker.io/netbirdio/dashboard:v2.100.0-ubi ghcr.io/netbirdio/management-cloud:0.84.1-enterprise.1-ubi ghcr.io/netbirdio/signal-cloud:0.84.1-enterprise.1-ubi ghcr.io/netbirdio/relay:0.84.1-ubi; do has "image: \"$i\"" "$out"; done
 has 'image: "ghcr.io/netbirdio/management:0.81.0"' "$(render "${required[@]}" "${certified[@]}" --set backend.split.management.image.repository=ghcr.io/netbirdio/management --set backend.split.management.image.tag=0.81.0)"
 
 # 32. examples/openshift: management and signal serve TLS for the passthrough Routes; one relay Route host per pod.

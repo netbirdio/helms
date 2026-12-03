@@ -5,7 +5,7 @@ description: NetBird VPN management platform
 type: application
 kubeVersion: ">=1.24.0-0"
 version: 2.0.0
-appVersion: "0.82.0"
+appVersion: "0.84.1"
 icon: https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/kuu5tm1wt09ztp6ctlag
 annotations:
   charts.openshift.io/name: NetBird
