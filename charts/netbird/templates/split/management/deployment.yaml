@@ -1,5 +1,6 @@
 {{- if .Values.backend.split.management.enabled }}
 {{- $values := .Values.backend.split.management -}}
+{{- $ha := include "netbird.ha" . | fromJson -}}
 {{- $name := include "netbird.componentName" (dict "root" . "component" "management") -}}
 {{- $port := include "netbird.containerPort" (dict "root" . "values" $values "rootlessPort" 8080) -}}
 {{- $credentialsName := printf "%s-credentials" $name -}}
@@ -18,11 +19,16 @@
 {{- end -}}
 {{- $secretEnv := list -}}
 {{- $reservedEnv := list -}}
+{{- $activityEngine := include "netbird.management.activityEventEngine" . -}}
+{{- if $activityEngine -}}{{- $reservedEnv = append $reservedEnv "NB_ACTIVITY_EVENT_STORE_ENGINE" -}}{{- end -}}
 {{- if not $values.overrideConfig -}}
 {{- $secretEnv = include "netbird.management.secretEnv" . | fromJsonArray -}}
 {{- range $secretEnv -}}{{- $reservedEnv = append $reservedEnv .env -}}{{- end -}}
 {{- end -}}
 {{- $enterprise := eq (include "netbird.edition" .) "enterprise" -}}
+{{- if and $ha.enabled $values.overrideConfig -}}
+{{- fail "ha.enabled does not support backend.split.management.overrideConfig: the chart renders the HA settings with the config it generates" -}}
+{{- end -}}
 {{- if $enterprise -}}
 {{- $reservedEnv = append $reservedEnv "NB_SINGLE_INSTANCE_MODE" -}}
 {{- $userEnv := concat (keys $values.env) (keys $values.envFromSecret) -}}
@@ -55,7 +61,10 @@ spec:
     metadata:
       annotations:
         checksum/config: {{ (include (print .Template.BasePath "/split/management/configmap.yaml") . | fromYaml).data | toJson | sha256sum }}
-        checksum/credentials: {{ include "netbird.credentialsChecksum" (dict "root" . "data" (dict "management" $values.config "relay" $relayValues.config)) }}
+        {{- /* With HA, inline URLs live in the credentials Secret too; hashed only then, so other releases keep their checksum. */}}
+        {{- $credentials := dict "management" $values.config "relay" $relayValues.config }}
+        {{- if and $ha.enabled (or $ha.redis.url $ha.nats.urls) }}{{- $_ := set $credentials "ha" (dict "redis" $ha.redis.url "nats" $ha.nats.urls) }}{{- end }}
+        checksum/credentials: {{ include "netbird.credentialsChecksum" (dict "root" . "data" $credentials) }}
         {{- with $values.pod.annotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -103,11 +112,15 @@ spec:
             {{- end }}
           securityContext:
             {{- $containerSecurityContext | nindent 12 }}
-          {{- if or (not $values.overrideConfig) $enterprise $values.env $values.envRaw $values.envFromSecret }}
+          {{- if or (not $values.overrideConfig) $enterprise $activityEngine $values.env $values.envRaw $values.envFromSecret }}
           env:
             {{- if $enterprise }}
             - name: NB_SINGLE_INSTANCE_MODE
-              value: "true"
+              value: {{ ternary "false" "true" $ha.enabled | quote }}
+            {{- end }}
+            {{- with $activityEngine }}
+            - name: NB_ACTIVITY_EVENT_STORE_ENGINE
+              value: {{ . }}
             {{- end }}
             {{- if not $values.overrideConfig }}
             {{- range $secretEnv }}
@@ -193,5 +206,8 @@ spec:
       {{- with $values.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "netbird.topologySpreadConstraints" (dict "root" . "component" "management" "values" $values "spread" (gt (int $values.replicaCount) 1)) }}
+      {{- . | trim | nindent 6 }}
       {{- end }}
 {{- end }}

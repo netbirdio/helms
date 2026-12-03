@@ -260,6 +260,8 @@ When persistence is enabled, management uses the `Recreate` strategy, because a 
 
 For PostgreSQL, set `storeConfig.engine: postgres` and `storeConfig.dsnRef` (or the inline `dsn`). The chart provides the DSN as `NB_STORE_ENGINE_POSTGRES_DSN`; the render fails when it is missing. NetBird 0.82.0 removed the MySQL store, and the chart fails to render with `engine: mysql`: [migrate to PostgreSQL](https://docs.netbird.io/selfhosted/migration/mysql-to-postgresql) on 0.81.x before upgrading.
 
+Management keeps its activity events (the audit log) apart from its main store. `backend.split.management.activityEventStore.engine` decides where: `sqlite` in the data directory, or `postgres` in the main store's database, which needs `storeConfig.engine: postgres`. Empty, the default, means `postgres` with `ha.enabled` and management's own default, SQLite, otherwise. With persistence off, SQLite events live in an `emptyDir` and are lost on every restart, so a release on PostgreSQL without persistence should set `postgres`. Events already in SQLite are not moved; see [Turn HA on for a running release](ha.md#turn-ha-on-for-a-running-release) for the migration.
+
 The management `http` port and the signal `grpc` port set `appProtocol: kubernetes.io/h2c` (`service.appProtocol`). Gateway API implementations such as Envoy Gateway need it to send gRPC as HTTP/2 cleartext. Set it to `""` to omit it.
 
 For a `NodePort` STUN Service, `backend.split.relay.stunService.nodePorts` fixes the node port for each STUN port, for example `{"3478": 30478}`. STUN cannot go through a gateway UDP proxy, because peers would learn the proxy address as their reflexive address.
@@ -333,7 +335,26 @@ backend:
 
 ### Probes and TLS
 
-The default probes open a TCP connection to each component's main port. When a component serves TLS itself, every probe ends in a closed handshake, which the Go HTTP server logs as `TLS handshake error ... EOF`. The lines are harmless. To silence them, point both probes at the `metrics` port, which every component serves over plain HTTP:
+The default probes open a TCP connection to each component's main port. For management that is also a readiness check: it opens its port only once it has started, with its store, the IdP and its gRPC server ready.
+
+With the embedded IdP, management's readiness probe can instead request the IdP's discovery document, which checks that the server answers. A probe you set is merged into the default, so set `tcpSocket: null` to leave one handler:
+
+```yaml
+backend:
+  split:
+    management:
+      readinessProbe:
+        tcpSocket: null
+        httpGet:
+          path: /oauth2/.well-known/openid-configuration
+          port: http
+```
+
+When a component serves TLS itself, every TCP probe ends in a closed handshake, which the Go HTTP server logs as `TLS handshake error ... EOF`. The lines are harmless. To avoid them:
+
+- **Management with a static certificate** (`--cert-file`, or `httpConfig.certFile`) and the embedded IdP: the request above with `scheme: HTTPS` under `httpGet`. It completes the handshake; the kubelet does not verify the certificate.
+- **Management with Let's Encrypt** (`--letsencrypt-domain`, or `httpConfig.letsEncryptDomain`): keep the TCP readiness probe. The kubelet connects to the pod's address and sends no server name, which the automatic certificate manager refuses, so an HTTPS probe never passes.
+- **Liveness, and signal's probes:** the `metrics` port, which every component serves over plain HTTP. The probe then checks that the process is up, not that its main port accepts connections; management serves metrics before its API, so a readiness probe there turns ready a little early.
 
 ```yaml
 backend:
@@ -342,12 +363,9 @@ backend:
       livenessProbe:
         tcpSocket:
           port: metrics
-      readinessProbe:
-        tcpSocket:
-          port: metrics
 ```
 
-The probes then check that the process is up, not that its main port accepts connections. Management serves metrics before its API, so during startup it can receive traffic a little before the API answers. The relay's `/health` endpoint is not a probe target: it dials the relay's public address, so a load balancer or DNS outage would fail it.
+The relay's `/health` endpoint is not a probe target: it dials the relay's public address, so a load balancer or DNS outage would fail it.
 
 ## Multiple relays
 
@@ -387,7 +405,7 @@ The shared `<fullname>-relay` Service is not rendered in per-pod mode. Metrics g
 
 Management advertises every pod's address: `backend.split.management.config.relay.addresses` is replaced by the template rendered for ordinals `0` to `replicaCount - 1`. A client connects to the first relay that answers as its home relay, and dials a peer's relay when it differs from its own. When management runs in another release, set its `addresses` to the same list yourself.
 
-Without `topologySpreadConstraints`, relay pods spread softly (`ScheduleAnyway`) over zones and nodes, so a node drain takes down one relay at a time. Setting `topologySpreadConstraints` replaces those defaults, in per-pod mode and otherwise.
+Without `topologySpreadConstraints`, relay pods spread softly (`ScheduleAnyway`) over zones and nodes, so a node drain takes down one relay at a time. Setting `topologySpreadConstraints` replaces those defaults, in per-pod mode and otherwise. Management and signal get the same defaults with more than one replica; see [High availability](ha.md#spread-and-disruption-budgets).
 
 `%d` must be in the hostname. Clients connect to `wss://<host>/relay` whatever path the address carries, and every pod serves the same port, so `rels://netbird.example.com:443/relay-%d` or `rels://netbird.example.com:44%d/relay` would send every peer to any pod; the render rejects both. For the same reason, `service.externalIPs` is rejected with more than one per-pod relay: every per-pod Service would claim the same IP and port.
 

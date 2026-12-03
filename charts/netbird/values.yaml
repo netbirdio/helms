@@ -19,10 +19,30 @@ nameOverride: ""
 fullnameOverride: ""
 
 # community or enterprise. enterprise runs the enterprise images of the
-# dashboard, management and signal (the relay has no enterprise build), sets
-# the environment they need, and runs management and signal as one replica
-# each. Paid modules need a license; see docs/enterprise.md.
+# dashboard, management and signal (the relay has no enterprise build) and sets
+# the environment they need. Management and signal run one replica each unless
+# ha is enabled. Paid modules need a license; see docs/enterprise.md.
 edition: community
+
+# High availability (edition: enterprise only): management and signal run
+# several replicas and share state through Redis and NATS, which you host.
+# Needs the postgres store, the embedded IdP on postgres (or off) and
+# management persistence off; the render says what is missing. See docs/ha.md.
+ha:
+  enabled: false
+  redis:
+    # One redis:// or rediss:// URL, password included. Standalone Redis only:
+    # no Cluster or Sentinel. Set url or urlRef.
+    url: ""
+    # References a key in a Secret in management's namespace.
+    urlRef: {}
+  nats:
+    # NATS server URLs, e.g. [nats://nats-0.nats:4222, nats://nats-1.nats:4222,
+    # nats://nats-2.nats:4222]. Run at least 3 nodes. Set urls or urlsRef.
+    urls: []
+    # References a key holding the URLs, comma-separated, in a Secret that
+    # exists in both management's and signal's namespaces.
+    urlsRef: {}
 
 # The dashboard is always deployed. It is stateless and can be scaled independently.
 dashboard:
@@ -200,6 +220,13 @@ backend:
       nodeSelector: {}
       tolerations: []
       affinity: {}
+      # Empty with replicaCount above 1: soft spread over zones and nodes.
+      topologySpreadConstraints: []
+
+      # With replicaCount above 1 only.
+      podDisruptionBudget:
+        enabled: true
+        maxUnavailable: 1
 
       env: {}
       envRaw: []
@@ -223,6 +250,9 @@ backend:
         tcpSocket:
           port: http
 
+      # Management opens its port only once it has started, so a TCP connection
+      # to it is a readiness check. For an HTTP check through the embedded IdP,
+      # see "Probes and TLS" in docs/configuration.md.
       readinessProbe:
         initialDelaySeconds: 5
         periodSeconds: 5
@@ -239,6 +269,14 @@ backend:
         appProtocol: kubernetes.io/h2c
         annotations: {}
         externalIPs: []
+
+      # Where management keeps its activity events (the audit log): sqlite, in
+      # the data directory, or postgres, in the main store's database, which
+      # needs storeConfig.engine: postgres. Empty: postgres with ha.enabled,
+      # sqlite otherwise. With persistence off, sqlite events are lost on every
+      # restart. Events already in sqlite are not moved; see docs/ha.md.
+      activityEventStore:
+        engine: ""
 
       persistence:
         enabled: true
@@ -423,6 +461,13 @@ backend:
       nodeSelector: {}
       tolerations: []
       affinity: {}
+      # Empty with replicaCount above 1: soft spread over zones and nodes.
+      topologySpreadConstraints: []
+
+      # With replicaCount above 1 only.
+      podDisruptionBudget:
+        enabled: true
+        maxUnavailable: 1
 
       env: {}
       envRaw: []

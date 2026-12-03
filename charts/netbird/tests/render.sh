@@ -283,10 +283,12 @@ fails_with "NETBIRD_ENCRYPTION_KEY is set more than once" "${required[@]}" "${en
 fails_with "set NETBIRD_ENCRYPTION_KEY in env or envFromSecret" "${required[@]}" "${enterprise[@]}" --set-string backend.split.management.overrideConfig='{}'
 has "name: NETBIRD_ENCRYPTION_KEY" "$(render "${required[@]}" "${enterprise[@]}" --set-string backend.split.management.overrideConfig='{}' --set backend.split.management.envFromSecret.NETBIRD_ENCRYPTION_KEY=s/k)"
 
-# 29. The enterprise edition runs single instance.
-fails_with "backend.split.management.replicaCount must be 1 with edition: enterprise" "${required[@]}" "${enterprise[@]}" --set backend.split.management.replicaCount=2
-fails_with "backend.split.signal.replicaCount must be 1 with edition: enterprise" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.replicaCount=2
-render "${required[@]}" --set backend.split.management.replicaCount=2 >/dev/null
+# 29. The enterprise edition runs single instance unless ha is enabled.
+fails_with "backend.split.management.replicaCount above 1 needs ha.enabled" "${required[@]}" "${enterprise[@]}" --set backend.split.management.replicaCount=2
+fails_with "backend.split.signal.replicaCount above 1 needs ha.enabled" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.replicaCount=2
+# The community edition has no HA at all: one management and one signal replica.
+fails_with "backend.split.management.replicaCount above 1 needs ha.enabled, which needs edition: enterprise; the community edition" "${required[@]}" --set backend.split.management.replicaCount=2
+fails_with "backend.split.signal.replicaCount above 1 needs ha.enabled, which needs edition: enterprise; the community edition" "${required[@]}" --set backend.split.signal.replicaCount=2
 render "${enterprise[@]}" --values "$chart/examples/kind/values.yaml" >/dev/null
 
 # 30. helm test: a restricted pod curls the dashboard and management Services, from the edition's dashboard image without -rootless.
@@ -398,5 +400,94 @@ out="$(warns --set 'backend.split.management.config.reverseProxy.trustedPeers={1
 out="$(warns --set 'backend.split.management.config.reverseProxy.trustedPeers={0.0.0.0/0,::/0}')" || exit 1; lacks "trustedPeers is empty" "$out"
 out="$(warns --set backend.split.management.enabled=false)" || exit 1; lacks "trustedPeers is empty" "$out"
 has '"10.244.0.0/16"' "$(render "${required[@]}" --set 'backend.split.management.config.reverseProxy.trustedPeers={10.244.0.0/16}' --show-only templates/split/management/configmap.yaml)"
+
+# 39. HA: replicas share Postgres, Redis and NATS; nothing stays on a replica's disk.
+ha=(--values "$chart/examples/ha/values.yaml")
+out="$(render "${required[@]}" "${ha[@]}")"
+management="$(render "${required[@]}" "${ha[@]}" --show-only templates/split/management/deployment.yaml)"
+signal="$(render "${required[@]}" "${ha[@]}" --show-only templates/split/signal/deployment.yaml)"
+has "replicas: 2" "$management"; has "replicas: 2" "$signal"
+grep -A1 "name: NB_SINGLE_INSTANCE_MODE" <<<"$management" | grep -qF 'value: "false"' || { echo "FAIL: HA management must not run single instance"; exit 1; }
+grep -A1 "name: SINGLE_NODE_MODE" <<<"$signal" | grep -qF 'value: "false"' || { echo "FAIL: HA signal must not run single node"; exit 1; }
+grep -A1 "name: NB_ACTIVITY_EVENT_STORE_ENGINE" <<<"$management" | grep -qF "value: postgres" || { echo "FAIL: HA activity store must be postgres"; exit 1; }
+for env in NB_STORE_ENGINE_POSTGRES_DSN NETBIRD_CLOUD_POSTGRES_DSN NB_ACTIVITY_EVENT_POSTGRES_DSN; do
+  grep -A4 "name: $env\$" <<<"$management" | grep -qF 'key: "store-dsn"' || { echo "FAIL: $env must read the store DSN"; exit 1; }
+done
+grep -A4 "name: NB_CACHE_REDIS_ADDRESS" <<<"$management" | grep -qF 'key: "redis-url"' || { echo "FAIL: NB_CACHE_REDIS_ADDRESS"; exit 1; }
+grep -A4 "name: NB_NATS_ENDPOINTS" <<<"$management" | grep -qF 'key: "nats-urls"' || { echo "FAIL: NB_NATS_ENDPOINTS"; exit 1; }
+grep -A4 "name: NATS_ENDPOINTS" <<<"$signal" | grep -qF 'key: "nats-urls"' || { echo "FAIL: signal NATS_ENDPOINTS"; exit 1; }
+lacks "kind: PersistentVolumeClaim" "$out"
+# Replicas spread softly over zones and nodes and get a PodDisruptionBudget; a raw value replaces the defaults.
+for c in management signal; do
+  has "topologyKey: topology.kubernetes.io/zone" "$(render "${required[@]}" "${ha[@]}" --show-only templates/split/$c/deployment.yaml)"
+  has "kind: PodDisruptionBudget" "$(render "${required[@]}" "${ha[@]}" --show-only templates/split/$c/pdb.yaml)"
+done
+custom="$(render "${required[@]}" "${ha[@]}" --set 'backend.split.management.topologySpreadConstraints[0].topologyKey=example.com/rack' --set 'backend.split.management.topologySpreadConstraints[0].maxSkew=2' --set 'backend.split.management.topologySpreadConstraints[0].whenUnsatisfiable=DoNotSchedule' --show-only templates/split/management/deployment.yaml)"
+has "topologyKey: example.com/rack" "$custom"; lacks "topologyKey: topology.kubernetes.io/zone" "$custom"
+out="$(render "${required[@]}" "${ha[@]}" --set backend.split.signal.podDisruptionBudget.enabled=false)"
+pdbs="$(awk '/^kind: PodDisruptionBudget/,/^---/' <<<"$out")"
+lacks "name: t-netbird-signal" "$pdbs"; has "name: t-netbird-management" "$pdbs"
+single="$(render "${required[@]}")"
+lacks "topologySpreadConstraints" "$(render "${required[@]}" --show-only templates/split/management/deployment.yaml)"
+lacks "name: t-netbird-management" "$(awk '/^kind: PodDisruptionBudget/,/^---/' <<<"$single")"
+# Inline URLs: Redis goes to the credentials Secret, signal reads NATS as a plain value.
+inline=(--set ha.redis.urlRef=null --set ha.redis.url=redis://:p@redis:6379 --set ha.nats.urlsRef=null --set "ha.nats.urls={nats://a:4222,nats://b:4222}")
+out="$(render "${required[@]}" "${ha[@]}" "${inline[@]}")"
+has 'ha-redis-url: "redis://:p@redis:6379"' "$out"
+has 'value: "nats://a:4222,nats://b:4222"' "$out"
+# Prerequisites.
+fails_with "ha.enabled needs edition: enterprise" "${required[@]}" "${ha[@]}" --set edition=community
+fails_with "ha.redis.url or ha.redis.urlRef is required" "${required[@]}" "${ha[@]}" --set ha.redis.urlRef=null
+fails_with "ha.nats.urls or ha.nats.urlsRef is required" "${required[@]}" "${ha[@]}" --set ha.nats.urlsRef=null
+fails_with "storeConfig.engine: postgres" "${required[@]}" "${ha[@]}" --set backend.split.management.config.storeConfig.engine=sqlite
+fails_with "embeddedIdp.storage.type: postgres" "${required[@]}" "${ha[@]}" --set backend.split.management.config.embeddedIdp.storage.type=sqlite3
+fails_with "persistence.enabled: false" "${required[@]}" "${ha[@]}" --set backend.split.management.persistence.enabled=true
+fails_with "does not support backend.split.management.overrideConfig" "${required[@]}" "${ha[@]}" --set-string backend.split.management.overrideConfig='{}'
+fails_with "embeddedIdp.storage.config.dsn or" "${required[@]}" "${ha[@]}" --set backend.split.management.config.embeddedIdp.storage.config.dsnRef=null
+# Without HA the store DSN still feeds the enterprise integrations store, and nothing else changes.
+out="$(render "${required[@]}" "${enterprise[@]}" --set backend.split.management.config.storeConfig.engine=postgres --set backend.split.management.config.storeConfig.dsn=postgres://x --show-only templates/split/management/deployment.yaml)"
+has "name: NETBIRD_CLOUD_POSTGRES_DSN" "$out"; lacks "NB_ACTIVITY_EVENT" "$out"; lacks "NB_CACHE_REDIS_ADDRESS" "$out"
+lacks "NETBIRD_CLOUD_POSTGRES_DSN" "$(render "${required[@]}" --set backend.split.management.config.storeConfig.engine=postgres --set backend.split.management.config.storeConfig.dsn=postgres://x)"
+
+# 40. Activity events in the main store's Postgres database without HA, opt-in; sqlite only without HA; a missing value keeps management's default.
+pg=(--set backend.split.management.config.storeConfig.engine=postgres --set backend.split.management.config.storeConfig.dsn=postgres://x)
+events() { render "${required[@]}" "${pg[@]}" "$@" --show-only templates/split/management/deployment.yaml; }
+for edition in community enterprise; do
+  out="$(events --set edition=$edition --set backend.split.management.activityEventStore.engine=postgres)"
+  grep -A1 "name: NB_ACTIVITY_EVENT_STORE_ENGINE" <<<"$out" | grep -qF "value: postgres" || { echo "FAIL: $edition activity events on postgres"; exit 1; }
+  grep -A4 "name: NB_ACTIVITY_EVENT_POSTGRES_DSN\$" <<<"$out" | grep -qF 'store-dsn' || { echo "FAIL: $edition activity events read the store DSN"; exit 1; }
+done
+out="$(events --set backend.split.management.activityEventStore.engine=sqlite)"
+grep -A1 "name: NB_ACTIVITY_EVENT_STORE_ENGINE" <<<"$out" | grep -qF "value: sqlite" || { echo "FAIL: activity events on sqlite"; exit 1; }
+lacks "NB_ACTIVITY_EVENT_POSTGRES_DSN" "$out"
+out="$(events --set backend.split.management.activityEventStore=null)" || { echo "FAIL: a missing activityEventStore must render"; exit 1; }
+lacks "NB_ACTIVITY_EVENT" "$out"
+has "name: NB_ACTIVITY_EVENT_STORE_ENGINE" "$(events --set backend.split.management.env.NB_ACTIVITY_EVENT_STORE_ENGINE=postgres)"
+fails_with "is set more than once" "${required[@]}" "${pg[@]}" --set backend.split.management.activityEventStore.engine=postgres --set backend.split.management.env.NB_ACTIVITY_EVENT_STORE_ENGINE=postgres
+fails_with "activityEventStore.engine: postgres needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" --set backend.split.management.activityEventStore.engine=postgres
+fails_with "activityEventStore.engine: sqlite cannot be used with ha.enabled" "${required[@]}" "${ha[@]}" --set backend.split.management.activityEventStore.engine=sqlite
+fails_with "activityEventStore.engine must be empty, sqlite or postgres" "${required[@]}" --set backend.split.management.activityEventStore.engine=mysql
+fails_with "activityEventStore.engine needs the config the chart generates" "${required[@]}" --set backend.split.management.activityEventStore.engine=sqlite --set-string backend.split.management.overrideConfig='{}'
+
+# 41. Management's readiness is a TCP check by default; a request to the embedded IdP replaces it with tcpSocket: null, keeping one handler.
+probe() { render "${required[@]}" "$@" --show-only templates/split/management/deployment.yaml | awk '/readinessProbe:/{p=1;next} p&&/^          [a-z]/{exit} p'; }
+out="$(probe)"; has "tcpSocket" "$out"; lacks "httpGet" "$out"
+out="$(probe --set backend.split.management.readinessProbe.periodSeconds=15)"; has "periodSeconds: 15" "$out"; has "tcpSocket" "$out"
+out="$(render --values "$chart/examples/openshift/values.yaml" --api-versions security.openshift.io/v1 --show-only templates/split/management/deployment.yaml | awk '/readinessProbe:/{p=1;next} p&&/^          [a-z]/{exit} p')"
+has "scheme: HTTPS" "$out"; has "path: /oauth2/.well-known/openid-configuration" "$out"; lacks "tcpSocket" "$out"
+
+# 42. Values from a chart without the HA blocks (helm upgrade --reuse-values) render, HA off and budgets on.
+old=(--set ha=null --set backend.split.management.podDisruptionBudget=null --set backend.split.signal.podDisruptionBudget=null --set backend.split.management.activityEventStore=null --set backend.split.management.readinessProbe=null)
+render "${required[@]}" "${old[@]}" >/dev/null
+render "${required[@]}" "${enterprise[@]}" "${old[@]}" >/dev/null
+# Changing an inline HA URL rolls management; HA by reference, or no HA, leaves the checksum as it was.
+sum() { render "${required[@]}" "$@" --show-only templates/split/management/deployment.yaml | grep "checksum/credentials"; }
+inline=(--set ha.redis.urlRef=null --set ha.nats.urlsRef=null --set "ha.nats.urls={nats://a:4222}")
+test "$(sum "${ha[@]}" "${inline[@]}" --set ha.redis.url=redis://:one@r:6379)" != "$(sum "${ha[@]}" "${inline[@]}" --set ha.redis.url=redis://:two@r:6379)" || { echo "FAIL: an inline Redis URL change must roll management"; exit 1; }
+test "$(sum)" = "$(sum --set ha.redis.url=redis://ignored)" || { echo "FAIL: the checksum must not change while ha is off and nothing is inline"; exit 1; }
+# A NETBIRD_CLOUD_POSTGRES_DSN of your own replaces the chart's, for an integrations database apart.
+own="$(render "${required[@]}" "${enterprise[@]}" "${pg[@]}" --set backend.split.management.envFromSecret.NETBIRD_CLOUD_POSTGRES_DSN=integrations/dsn --show-only templates/split/management/deployment.yaml)"
+test "$(grep -c "name: NETBIRD_CLOUD_POSTGRES_DSN" <<<"$own")" = 1 || { echo "FAIL: want one NETBIRD_CLOUD_POSTGRES_DSN, yours"; exit 1; }
+grep -A4 "name: NETBIRD_CLOUD_POSTGRES_DSN" <<<"$own" | grep -qF "name: integrations" || { echo "FAIL: your NETBIRD_CLOUD_POSTGRES_DSN must win"; exit 1; }
 
 echo "render checks passed"
