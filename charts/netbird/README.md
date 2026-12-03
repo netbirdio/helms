@@ -70,10 +70,14 @@ backend:
             nginx.ingress.kubernetes.io/backend-protocol: GRPC
     signal:
       ingress:
-        enabled: true
-        className: nginx
-        annotations:
-          nginx.ingress.kubernetes.io/backend-protocol: GRPC
+        grpc:
+          enabled: true
+          className: nginx
+          annotations:
+            nginx.ingress.kubernetes.io/backend-protocol: GRPC
+        http:
+          enabled: true
+          className: nginx
     relay:
       config:
         exposedAddress: rels://netbird.example.com:443/relay
@@ -183,7 +187,30 @@ Chart 2.0 keeps the 1.x resource names and selector labels (`app.kubernetes.io/n
 3. Keep the management volume: set `backend.split.management.persistence.size` to the size of the existing claim (`kubectl get pvc`; the 1.x default is 10Mi). A smaller size is a shrink, which Kubernetes rejects; a larger one needs a storage class that allows volume expansion. The claim name does not change. `persistentVolume.existingPVName` has no replacement; bind the volume to a claim and set `persistence.existingClaim`.
 4. On a MySQL store, [migrate to PostgreSQL](https://docs.netbird.io/selfhosted/migration/mysql-to-postgresql) on NetBird 0.81.x first. 0.82.0 removed the MySQL store, and the chart refuses `storeConfig.engine: mysql`.
 5. Metrics moved off the main Services to `<fullname>-<component>-metrics` (see [Metrics](docs/configuration.md#metrics)), and the relay Service no longer carries the health port; `relay.config.health.enabled` is gone. Point your own ServiceMonitors or scrape configurations at the new Services.
-6. Render with `helm template` and compare with the running objects before you upgrade.
+6. The ingresses now point at `<fullname>-<component>-grpc` and `-http` Services, one per protocol (see [Persistence and network exposure](docs/configuration.md#persistence-and-network-exposure)):
+   - Signal's ingress is now `signal.ingress.grpc`, and keeps its name, `<fullname>-signal`. A values file with the old `signal.ingress.enabled` fails schema validation.
+   - The WebSocket proxy at `/ws-proxy/signal` needs the new `signal.ingress.http`, off by default. Enable it with the host, class and TLS of the gRPC ingress; it is `<fullname>-signal-http`:
+
+     ```yaml
+     backend:
+       split:
+         signal:
+           ingress:
+             http:
+               enabled: true
+               className: nginx
+               hosts:
+                 - host: netbird.example.com
+                   paths:
+                     - path: /ws-proxy/signal
+                       pathType: ImplementationSpecific
+               tls: []
+     ```
+
+   - A `hosts` list of your own replaces the default paths. Add `/ws-proxy/management` to management's `ingress.http` paths.
+   - Move Service annotations your ingress controller reads, such as GKE's `cloud.google.com/backend-config`, from `service.annotations` to `service.grpcAnnotations` or `service.httpAnnotations`. `service.annotations` stays on the main Service.
+   - The upgrade turns the 1.x `<fullname>-management-grpc` Service on port 33073 into the new one on `service.port`. Point your own routes, if any, at the new Services.
+7. Render with `helm template` and compare with the running objects before you upgrade.
 
 ## Local kind environment
 

@@ -7,6 +7,7 @@ package shared
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -27,7 +28,8 @@ const (
 )
 
 // RequireHTTPRoutes checks the dashboard, the API, which refuses a request
-// without a token, and the embedded IdP's discovery document. The ingress
+// without a token, the embedded IdP's discovery document, and the WebSocket
+// proxies browser clients reach management and signal through. The ingress
 // answers 503 for a moment after a rollout, until it sees the new pod's
 // endpoint, so each check waits for its answer.
 func RequireHTTPRoutes(t *testing.T, env *netbird.Env) {
@@ -48,6 +50,48 @@ func RequireHTTPRoutes(t *testing.T, env *netbird.Env) {
 	if want := "https://" + netbird.Domain + "/oauth2"; discovery.Issuer != want {
 		t.Errorf("OIDC issuer: got %q, want %q", discovery.Issuer, want)
 	}
+	for _, path := range []string{"/ws-proxy/management", "/ws-proxy/signal"} {
+		if code := webSocketUpgrade(t, env, "https://"+netbird.Domain+path); code != http.StatusSwitchingProtocols {
+			t.Errorf("WebSocket upgrade at %s: got %d, want 101", path, code)
+		}
+	}
+}
+
+// webSocketUpgrade asks for a WebSocket at url over HTTP/1.1, which an
+// upgrade needs, until it is switched or two minutes pass, and returns the
+// last status.
+func webSocketUpgrade(t *testing.T, env *netbird.Env, url string) int {
+	t.Helper()
+	client := env.HTTPClient()
+	transport := client.Transport.(*http.Transport).Clone()
+	transport.ForceAttemptHTTP2 = false
+	transport.TLSClientConfig.NextProtos = []string{"http/1.1"}
+	transport.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	client.Transport = transport
+	var code int
+	var last error
+	_ = wait.PollUntilContextTimeout(t.Context(), 2*time.Second, 2*time.Minute, true, func(ctx context.Context) (bool, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return false, err
+		}
+		req.Header.Set("Connection", "Upgrade")
+		req.Header.Set("Upgrade", "websocket")
+		req.Header.Set("Sec-WebSocket-Version", "13")
+		req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+		resp, err := client.Do(req)
+		if err != nil {
+			last = err
+			return false, nil
+		}
+		_ = resp.Body.Close()
+		code = resp.StatusCode
+		return code == http.StatusSwitchingProtocols, nil
+	})
+	if code == 0 && last != nil {
+		t.Logf("WebSocket upgrade at %s: %v", url, last)
+	}
+	return code
 }
 
 // get fetches url through the ingress until it answers want or two minutes

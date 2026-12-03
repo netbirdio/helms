@@ -64,6 +64,7 @@ lacks "app.kubernetes.io/name: t-netbird" "$out"
 # 9. A v1 values file (top-level management/signal/relay) is rejected.
 fails_with "additional propert" "${required[@]}" --set management.enabled=true
 fails_with "imagePullSecrets" "${required[@]}" --set "dashboard.imagePullSecrets[0].name=r"
+fails_with "ingress" "${required[@]}" --set backend.split.signal.ingress.enabled=true
 
 # 9b. A long nameOverride keeps the component suffix, so selectors stay distinct.
 out="$(render "${required[@]}" --set nameOverride=$(printf 'n%.0s' {1..70}))"
@@ -114,9 +115,10 @@ test "$(grep "^  namespace:" <<<"$out" | sort -u | tr -d ' ')" = "namespace:edge
 out="$(render "${required[@]}" --set backend.split.relay.namespace=edge --show-only templates/split/management/secret.yaml)"
 has "relay-auth-secret" "$out"
 
-# 17. appProtocol h2c on the management http and signal grpc ports only.
+# 17. appProtocol h2c on the -grpc Services only; the main Services set none, as in 1.x.
 out="$(render "${required[@]}")"
 test "$(grep -c "appProtocol: kubernetes.io/h2c" <<<"$out")" = 2 || { echo "FAIL: want 2 h2c ports"; exit 1; }
+lacks "appProtocol" "$(render "${required[@]}" --show-only templates/split/management/service.yaml --show-only templates/split/signal/service.yaml)"
 
 # 18. Image digest and global registry.
 out="$(render "${required[@]}" --set global.imageRegistry=reg.example.com --set backend.split.relay.image.digest=sha256:abc --show-only templates/split/relay/workload.yaml)"
@@ -489,5 +491,30 @@ test "$(sum)" = "$(sum --set ha.redis.url=redis://ignored)" || { echo "FAIL: the
 own="$(render "${required[@]}" "${enterprise[@]}" "${pg[@]}" --set backend.split.management.envFromSecret.NETBIRD_CLOUD_POSTGRES_DSN=integrations/dsn --show-only templates/split/management/deployment.yaml)"
 test "$(grep -c "name: NETBIRD_CLOUD_POSTGRES_DSN" <<<"$own")" = 1 || { echo "FAIL: want one NETBIRD_CLOUD_POSTGRES_DSN, yours"; exit 1; }
 grep -A4 "name: NETBIRD_CLOUD_POSTGRES_DSN" <<<"$own" | grep -qF "name: integrations" || { echo "FAIL: your NETBIRD_CLOUD_POSTGRES_DSN must win"; exit 1; }
+
+# 43. Each of management and signal has a -grpc (h2c) and an -http (no appProtocol) ClusterIP Service on the main port, which the ingresses point at; the main Services gain no port. The ingresses keep their 1.x names.
+lb=(--set backend.split.management.service.type=LoadBalancer --set backend.split.management.service.port=8080 --set backend.split.signal.service.type=LoadBalancer)
+out="$(render "${required[@]}" "${lb[@]}" --show-only templates/split/protocol-services.yaml)"
+for svc in management-grpc management-http signal-grpc signal-http; do has "name: t-netbird-$svc" "$out"; done
+test "$(grep -c "type: ClusterIP" <<<"$out")" = 4 || { echo "FAIL: want 4 ClusterIP protocol Services"; exit 1; }
+has "port: 8080" "$out"; has "targetPort: http" "$out"; has "targetPort: grpc" "$out"
+grpc="$(awk '/name: t-netbird-management-grpc/,/selector:/' <<<"$out")"; has "appProtocol: kubernetes.io/h2c" "$grpc"
+http="$(awk '/name: t-netbird-signal-http/,/selector:/' <<<"$out")"; lacks "appProtocol" "$http"; has "name: http" "$http"
+# Their annotations are their own: service.grpcAnnotations and service.httpAnnotations, not the main Service's.
+ann=(--set-string backend.split.management.service.annotations.main=m --set-string backend.split.management.service.grpcAnnotations.g=grpc --set-string backend.split.signal.service.httpAnnotations.h=http)
+out="$(render "${required[@]}" "${ann[@]}" --show-only templates/split/protocol-services.yaml)"
+lacks "main: m" "$out"
+has "g: grpc" "$(awk '/name: t-netbird-management-grpc/,/selector:/' <<<"$out")"; lacks "g: grpc" "$(awk '/name: t-netbird-management-http/,/selector:/' <<<"$out")"
+has "h: http" "$(awk '/name: t-netbird-signal-http/,/selector:/' <<<"$out")"; test "$(grep -c "annotations:" <<<"$out")" = 2 || { echo "FAIL: want annotations on two protocol Services"; exit 1; }
+main="$(render "${required[@]}" "${lb[@]}" --show-only templates/split/management/service.yaml)"
+test "$(grep -c -- "- name:" <<<"$main")" = 1 || { echo "FAIL: the main management Service gained a port"; exit 1; }
+ingresses=(--set backend.split.management.ingress.http.enabled=true --set backend.split.management.ingress.grpc.enabled=true --set backend.split.signal.ingress.grpc.enabled=true --set backend.split.signal.ingress.http.enabled=true)
+out="$(render "${required[@]}" "${ingresses[@]}" --show-only templates/split/management/ingress.yaml)"
+grep -qx "  name: t-netbird-management" <<<"$out" || { echo "FAIL: management HTTP Ingress name"; exit 1; }; has "path: /ws-proxy/management" "$out"; has "name: t-netbird-management-http" "$out"
+has "name: t-netbird-management-grpc" "$(render "${required[@]}" "${ingresses[@]}" --show-only templates/split/management/ingress-grpc.yaml)"
+out="$(render "${required[@]}" "${ingresses[@]}" --show-only templates/split/signal/ingress.yaml)"
+grep -qx "  name: t-netbird-signal" <<<"$out" || { echo "FAIL: signal gRPC Ingress name"; exit 1; }; has "path: /signalexchange.SignalExchange" "$out"; has "name: t-netbird-signal-grpc" "$out"; lacks "ws-proxy" "$out"
+out="$(render "${required[@]}" "${ingresses[@]}" --show-only templates/split/signal/ingress-http.yaml)"
+has "path: /ws-proxy/signal" "$out"; test "$(grep -c "name: t-netbird-signal-http" <<<"$out")" = 2 || { echo "FAIL: want the signal HTTP Ingress and its backend named signal-http"; exit 1; }
 
 echo "render checks passed"

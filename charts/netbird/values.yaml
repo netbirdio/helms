@@ -265,9 +265,16 @@ backend:
       service:
         type: ClusterIP
         port: 80
-        # gRPC through Gateway API needs HTTP/2 cleartext. Set "" to omit.
-        appProtocol: kubernetes.io/h2c
+        # appProtocol of the main port, empty as in 1.x: it carries gRPC and
+        # HTTP/1.1. The <fullname>-management-grpc (h2c) and -http Services
+        # name one protocol each, for controllers that read appProtocol.
+        appProtocol: ""
         annotations: {}
+        # Annotations of the -grpc and -http Services, which the chart's
+        # ingresses point at: settings your ingress controller reads from a
+        # backend Service go here, not in annotations above.
+        grpcAnnotations: {}
+        httpAnnotations: {}
         externalIPs: []
 
       # Where management keeps its activity events (the audit log): sqlite, in
@@ -387,6 +394,8 @@ backend:
       overrideConfig: ""
 
       ingress:
+        # <fullname>-management, to the -http Service: the API, the embedded
+        # IdP and the WebSocket proxy, over HTTP/1.1.
         http:
           enabled: false
           className: ""
@@ -398,7 +407,11 @@ backend:
                   pathType: ImplementationSpecific
                 - path: /oauth2
                   pathType: ImplementationSpecific
+                - path: /ws-proxy/management
+                  pathType: ImplementationSpecific
           tls: []
+        # <fullname>-management-grpc, to the -grpc Service. Most controllers
+        # need an annotation for gRPC.
         grpc:
           enabled: false
           className: ""
@@ -511,21 +524,43 @@ backend:
       service:
         type: ClusterIP
         port: 80
-        # gRPC through Gateway API needs HTTP/2 cleartext. Set "" to omit.
-        appProtocol: kubernetes.io/h2c
+        # appProtocol of the main port, empty as in 1.x: it carries gRPC and
+        # HTTP/1.1. The <fullname>-signal-grpc (h2c) and -http Services name
+        # one protocol each, for controllers that read appProtocol.
+        appProtocol: ""
         annotations: {}
+        # Annotations of the -grpc and -http Services, which the chart's
+        # ingresses point at: settings your ingress controller reads from a
+        # backend Service go here, not in annotations above.
+        grpcAnnotations: {}
+        httpAnnotations: {}
         externalIPs: []
 
       ingress:
-        enabled: false
-        className: ""
-        annotations: {}
-        hosts:
-          - host: netbird.example.com
-            paths:
-              - path: /signalexchange.SignalExchange
-                pathType: ImplementationSpecific
-        tls: []
+        # <fullname>-signal, as in 1.x, to the -grpc Service. Most controllers
+        # need an annotation for gRPC.
+        grpc:
+          enabled: false
+          className: ""
+          annotations: {}
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /signalexchange.SignalExchange
+                  pathType: ImplementationSpecific
+          tls: []
+        # <fullname>-signal-http, to the -http Service: the WebSocket proxy,
+        # over HTTP/1.1.
+        http:
+          enabled: false
+          className: ""
+          annotations: {}
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /ws-proxy/signal
+                  pathType: ImplementationSpecific
+          tls: []
 
     relay:
       enabled: true

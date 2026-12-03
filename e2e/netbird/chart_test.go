@@ -13,7 +13,7 @@ import (
 func TestChart(t *testing.T) {
 	l := &shared.Lifecycle{Env: env, BackendImage: backendImage}
 	shared.Run(t,
-		shared.Step{Name: "the dashboard, the API and the IdP answer through the ingress", Run: l.HTTPRoutes},
+		shared.Step{Name: "the dashboard, the API, the IdP and the WebSocket proxies answer through the ingress", Run: l.HTTPRoutes},
 		shared.Step{Name: "peers connect directly", Run: l.DirectConnection},
 		shared.Step{Name: "an upgrade to the chart's backends keeps the peers", Run: l.Upgrade},
 		shared.Step{Name: "peers connect through the relay", Run: l.RelayedConnection},

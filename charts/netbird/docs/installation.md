@@ -97,7 +97,7 @@ backend:
 
 The referenced Secret must exist in the namespace of the component that uses it (`<component>.namespace`, else `global.namespace`, else the release namespace). Set `name` to the Secret name and `key` to the key containing the value. Do not set the corresponding inline value at the same time. See [configuration and secrets](configuration.md#typed-secret-references) for every supported pair, including TURN/STUN passwords, embedded-IDP storage, and the initial-owner bcrypt hash.
 
-Enable dashboard, management HTTP and gRPC, signal gRPC, and relay ingresses for your ingress controller. Management and signal gRPC ingresses usually need a controller-specific backend-protocol annotation.
+Enable dashboard, management HTTP and gRPC, signal gRPC and HTTP, and relay ingresses for your ingress controller. The management and signal gRPC ingresses usually need a controller-specific backend-protocol annotation. The HTTP ones carry the API, the embedded IdP and the WebSocket proxies browser clients use, which need HTTP/1.1; see [Persistence and network exposure](configuration.md#persistence-and-network-exposure) for which path goes where.
 
 ## Client addresses behind a proxy
 

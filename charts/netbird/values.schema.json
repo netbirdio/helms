@@ -23,7 +23,16 @@
           "additionalProperties": false,
           "properties": {
             "management": { "type": "object" },
-            "signal": { "type": "object" },
+            "signal": {
+              "type": "object",
+              "properties": {
+                "ingress": {
+                  "type": "object",
+                  "description": "signal.ingress is now signal.ingress.grpc, with signal.ingress.http beside it for the WebSocket proxy.",
+                  "properties": { "enabled": false, "className": false, "annotations": false, "hosts": false, "tls": false }
+                }
+              }
+            },
             "relay": { "type": "object" }
           }
         }

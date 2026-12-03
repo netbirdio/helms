@@ -74,6 +74,8 @@ backend:
                   pathType: ImplementationSpecific
                 - path: /oauth2
                   pathType: ImplementationSpecific
+                - path: /ws-proxy/management
+                  pathType: ImplementationSpecific
           tls:
             - secretName: netbird-local-tls
               hosts:
@@ -102,23 +104,41 @@ backend:
 
     signal:
       ingress:
-        enabled: true
-        className: nginx
-        annotations:
-          nginx.ingress.kubernetes.io/backend-protocol: GRPC
-          nginx.ingress.kubernetes.io/ssl-redirect: "true"
-          nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-          nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-        hosts:
-          - host: netbird.localhost
-            paths:
-              - path: /signalexchange.SignalExchange
-                pathType: ImplementationSpecific
-        tls:
-          - secretName: netbird-local-tls
-            hosts:
-              - netbird.localhost
-              - dashboard.netbird.localhost
+        grpc:
+          enabled: true
+          className: nginx
+          annotations:
+            nginx.ingress.kubernetes.io/backend-protocol: GRPC
+            nginx.ingress.kubernetes.io/ssl-redirect: "true"
+            nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+            nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+          hosts:
+            - host: netbird.localhost
+              paths:
+                - path: /signalexchange.SignalExchange
+                  pathType: ImplementationSpecific
+          tls:
+            - secretName: netbird-local-tls
+              hosts:
+                - netbird.localhost
+                - dashboard.netbird.localhost
+        http:
+          enabled: true
+          className: nginx
+          annotations:
+            nginx.ingress.kubernetes.io/ssl-redirect: "true"
+            nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+            nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+          hosts:
+            - host: netbird.localhost
+              paths:
+                - path: /ws-proxy/signal
+                  pathType: ImplementationSpecific
+          tls:
+            - secretName: netbird-local-tls
+              hosts:
+                - netbird.localhost
+                - dashboard.netbird.localhost
 
     relay:
       config:
