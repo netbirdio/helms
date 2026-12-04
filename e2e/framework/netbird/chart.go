@@ -62,6 +62,10 @@ func (e *Env) InstallChart(ctx context.Context, edition, version string) error {
 		}
 		args = append(args, "--set", fmt.Sprintf("backend.split.%s.image.tag=%s", component, tag))
 	}
+	if edition == EditionEnterprise && !e.HA {
+		// Single instance runs without traffic flow, which needs NATS and Postgres.
+		args = append(args, enterpriseWithoutFlow...)
+	}
 	_, err = e.Cluster.Helm(ctx, args...)
 	return err
 }
@@ -91,7 +95,7 @@ func (e *Env) valuesFiles() ([]string, error) {
 	}
 
 	if e.HA {
-		haValues, err := writeValues(filepath.Join(e.workDir, "ha-values.yaml"), haValues)
+		haValues, err := writeValues(filepath.Join(e.workDir, "ha-values.yaml"), haValues())
 		if err != nil {
 			return nil, err
 		}
@@ -140,18 +144,50 @@ func perPodRelayValues() string {
 `, RelayReplicas, Domain, tlsSecretName, tlsHosts.String())
 }
 
-// haValues starts examples/ha with one relay: its per-pod relays serve
-// netbird.example.com, and EnablePerPodRelays switches to the suite's.
-const haValues = `backend:
+// haValues starts examples/ha with one relay (its per-pod relays serve
+// netbird.example.com, and EnablePerPodRelays switches to the suite's) and
+// routes the flow receiver through the ingress at the suite's domain.
+func haValues() string {
+	return fmt.Sprintf(`backend:
   split:
     relay:
       replicaCount: 1
       config:
         exposedAddressTemplate: ""
-`
+enterprise:
+  flowReceiver:
+    config:
+      address: https://%[1]s:443
+    ingress:
+      enabled: true
+      className: nginx
+      annotations:
+        nginx.ingress.kubernetes.io/backend-protocol: GRPC
+        nginx.ingress.kubernetes.io/ssl-redirect: "true"
+      hosts:
+        - host: %[1]s
+          paths:
+            - path: /flow.FlowService
+              pathType: ImplementationSpecific
+      tls:
+        - secretName: %[2]s
+          hosts:
+            - %[1]s
+`, Domain, tlsSecretName)
+}
+
+// enterpriseWithoutFlow is the enterprise edition with a placeholder license
+// and traffic flow off. The license server rejects the placeholder, which
+// leaves the services running.
+var enterpriseWithoutFlow = []string{
+	"--set", "enterprise.licenseKey.value=e2e-placeholder",
+	"--set", "enterprise.flowReceiver.enabled=false",
+	"--set", "enterprise.flowEnricher.enabled=false",
+}
 
 // installHADeps installs testdata/ha-deps: Postgres, Redis and three NATS
-// servers in their own namespace, and the netbird-ha Secret examples/ha reads.
+// servers with JetStream in their own namespace, and the netbird-ha Secret
+// examples/ha reads.
 func (e *Env) installHADeps(ctx context.Context) error {
 	_, file, _, _ := runtime.Caller(0)
 	_, err := e.Cluster.Helm(ctx, "upgrade", "--install", "ha-deps", filepath.Join(filepath.Dir(file), "testdata", "ha-deps"),
@@ -222,10 +258,11 @@ var managementImageTag = regexp.MustCompile(`image: "[^"]*/management\S*:([^"@]+
 // chartBackendVersion renders management at edition and returns its image
 // tag, the version the chart installs by default.
 func chartBackendVersion(ctx context.Context, edition string) (string, error) {
-	out, err := framework.Command(ctx, "helm", "template", ReleaseName, chartDir,
-		"--set", "edition="+edition,
+	args := append([]string{"template", ReleaseName, chartDir,
+		"--set", "edition=" + edition,
 		"--values", filepath.Join(chartDir, "examples", "kind", "values.yaml"),
-		"--show-only", "templates/split/management/deployment.yaml")
+		"--show-only", "templates/split/management/deployment.yaml"}, enterpriseWithoutFlow...)
+	out, err := framework.Command(ctx, "helm", args...)
 	if err != nil {
 		return "", err
 	}

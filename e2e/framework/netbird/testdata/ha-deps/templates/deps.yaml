@@ -9,6 +9,8 @@ stringData:
   idp-dsn: "postgres://netbird:{{ .Values.password }}@postgres.{{ .Release.Namespace }}.svc:5432/idp?sslmode=disable"
   redis-url: "redis://:{{ .Values.password }}@redis.{{ .Release.Namespace }}.svc:6379/0"
   nats-urls: "{{ range $i, $_ := until 3 }}{{ if $i }},{{ end }}nats://nats-{{ $i }}.nats.{{ $.Release.Namespace }}.svc:4222{{ end }}"
+  # A placeholder: the license server rejects it, and the services keep running.
+  license-key: e2e-placeholder
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -74,7 +76,7 @@ spec:
   selector: {app: redis}
   ports: [{port: 6379}]
 ---
-{{- /* Three NATS servers routed into one cluster, as the docs ask for. */}}
+{{- /* Three NATS servers routed into one cluster, as the docs ask for, with JetStream for traffic flow. */}}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -95,10 +97,19 @@ spec:
             - --cluster=nats://0.0.0.0:6222
             - --routes={{ range $i, $_ := until 3 }}{{ if $i }},{{ end }}nats://nats-{{ $i }}.nats.{{ $.Release.Namespace }}.svc:6222{{ end }}
             - --http_port=8222
+            # Traffic flow queues its events in JetStream; each clustered server needs its own name.
+            - --jetstream
+            - --store_dir=/data
+            - --server_name=$(POD_NAME)
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          volumeMounts: [{name: data, mountPath: /data}]
           ports: [{containerPort: 4222}, {containerPort: 6222}, {containerPort: 8222}]
           readinessProbe:
             httpGet: {path: /healthz, port: 8222}
             periodSeconds: 2
+      volumes: [{name: data, emptyDir: {}}]
 ---
 apiVersion: v1
 kind: Service

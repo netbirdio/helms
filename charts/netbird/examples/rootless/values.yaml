@@ -13,3 +13,10 @@ backend:
       rootless: true
     relay:
       rootless: true
+
+# The enterprise flow services; read only with edition: enterprise.
+enterprise:
+  flowReceiver:
+    rootless: true
+  flowEnricher:
+    rootless: true

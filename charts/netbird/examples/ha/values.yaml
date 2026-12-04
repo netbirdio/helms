@@ -1,20 +1,32 @@
-# High availability on the enterprise edition: two replicas of management and
-# signal, sharing state through Postgres, Redis and NATS that you host.
+# High availability on the enterprise edition: two replicas of management,
+# signal and the flow receiver, sharing state through Postgres, Redis and NATS
+# (with JetStream) that you host.
 # Layer this file over your own values, after creating the netbird-ha Secret
 # (see docs/ha.md):
 #   helm upgrade --install netbird ./charts/netbird -f my-values.yaml -f ./charts/netbird/examples/ha/values.yaml
 edition: enterprise
 
-ha:
-  enabled: true
-  redis:
-    urlRef:
+enterprise:
+  licenseKey:
+    secretKeyRef:
       name: netbird-ha
-      key: redis-url
+      key: license-key
+  # Shared by high availability and traffic flow; flow needs JetStream.
   nats:
     urlsRef:
       name: netbird-ha
       key: nats-urls
+  highAvailability:
+    enabled: true
+    redis:
+      urlRef:
+        name: netbird-ha
+        key: redis-url
+  # Traffic flow stays on (the default). The receiver scales on its own.
+  flowReceiver:
+    replicaCount: 2
+    config:
+      address: https://netbird.example.com:443
 
 backend:
   split:
