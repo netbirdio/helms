@@ -26,7 +26,12 @@
 
 {{/* Component namespace: <component>.namespace, else global.namespace, else the release namespace. Context: root, component. */}}
 {{- define "netbird.componentNamespace" -}}
-{{- $values := ternary .root.Values.dashboard (get .root.Values.backend.split .component) (eq .component "dashboard") -}}
+{{- $values := dict -}}
+{{- if eq .component "dashboard" -}}{{- $values = .root.Values.dashboard -}}
+{{- else if eq .component "flow-receiver" -}}{{- $values = .root.Values.enterprise.flowReceiver -}}
+{{- else if eq .component "flow-enricher" -}}{{- $values = .root.Values.enterprise.flowEnricher -}}
+{{- else -}}{{- $values = get .root.Values.backend.split .component -}}
+{{- end -}}
 {{- default (include "netbird.namespace" .root) $values.namespace -}}
 {{- end -}}
 
@@ -65,6 +70,8 @@ enterprise:
   management: {repository: ghcr.io/netbirdio/management-cloud, tag: 0.84.1-enterprise.1}
   signal: {repository: ghcr.io/netbirdio/signal-cloud, tag: 0.84.1-enterprise.1}
   relay: {repository: netbirdio/relay, tag: 0.84.1}
+  flow-receiver: {repository: ghcr.io/netbirdio/flow-receiver-cloud, tag: 0.84.1-enterprise.1}
+  flow-enricher: {repository: ghcr.io/netbirdio/flow-enricher-cloud, tag: 0.84.1-enterprise.1}
 community-ubi:
   dashboard: {repository: docker.io/netbirdio/dashboard, tag: v2.100.0-ubi}
   management: {repository: ghcr.io/netbirdio/management, tag: 0.84.1-ubi}
@@ -75,6 +82,8 @@ enterprise-ubi:
   management: {repository: ghcr.io/netbirdio/management-cloud, tag: 0.84.1-enterprise.1-ubi}
   signal: {repository: ghcr.io/netbirdio/signal-cloud, tag: 0.84.1-enterprise.1-ubi}
   relay: {repository: ghcr.io/netbirdio/relay, tag: 0.84.1-ubi}
+  flow-receiver: {repository: ghcr.io/netbirdio/flow-receiver-cloud, tag: 0.84.1-enterprise.1-ubi}
+  flow-enricher: {repository: ghcr.io/netbirdio/flow-enricher-cloud, tag: 0.84.1-enterprise.1-ubi}
 {{- end -}}
 
 {{/* Image reference: [global.imageRegistry/]repository, then @digest or :tag. tagSuffix is appended to the default tag only (an image tag left empty for the edition to pick): a tag you set is used as written. With component, an empty repository or tag takes the edition's default. Context: root, image, component (optional), tagSuffix (optional). */}}
@@ -84,7 +93,7 @@ enterprise-ubi:
 {{- with .component -}}
 {{- $editions := include "netbird.editionImages" $.root | fromYaml -}}
 {{- $edition := include "netbird.edition" $.root -}}
-{{- if eq $edition "enterprise" -}}
+{{- if and (eq $edition "enterprise") (hasKey $editions.community .) -}}
 {{- /* A community image left in the values (helm upgrade --reuse-values keeps the old
 chart's defaults) would keep the community build, or ask the enterprise repository
 for a tag it does not have. */ -}}
@@ -359,16 +368,106 @@ spec:
 {{- end }}
 
 {{/*
-The ha values with every key present, as JSON: a release upgraded with
---reuse-values from a chart without them renders as if ha were off. Context: root.
+The enterprise values with every key present, as JSON: a release upgraded with
+--reuse-values from a chart without them renders with high availability and
+traffic flow off. Context: root.
 */}}
-{{- define "netbird.ha" -}}
-{{- $ha := default dict .Values.ha -}}
+{{- define "netbird.enterprise" -}}
+{{- $enterprise := default dict .Values.enterprise -}}
+{{- $license := default dict $enterprise.licenseKey -}}
+{{- $nats := default dict $enterprise.nats -}}
+{{- $ha := default dict $enterprise.highAvailability -}}
 {{- $redis := default dict $ha.redis -}}
-{{- $nats := default dict $ha.nats -}}
 {{- toJson (dict
-  "enabled" (eq (toString $ha.enabled) "true")
-  "redis" (dict "url" (default "" $redis.url) "urlRef" (default dict $redis.urlRef))
-  "nats" (dict "urls" (default list $nats.urls) "urlsRef" (default dict $nats.urlsRef))
+  "licenseKey" (dict "value" (toString (default "" $license.value)) "secretKeyRef" (default dict $license.secretKeyRef))
+  "nats" (dict "urls" (join "," (default list $nats.urls)) "urlsRef" (default dict $nats.urlsRef))
+  "ha" (dict "enabled" (eq (toString $ha.enabled) "true") "redis" (dict "url" (default "" $redis.url) "urlRef" (default dict $redis.urlRef)))
+  "flowReceiver" (eq (toString (default dict $enterprise.flowReceiver).enabled) "true")
+  "flowEnricher" (eq (toString (default dict $enterprise.flowEnricher).enabled) "true")
 ) -}}
+{{- end -}}
+
+{{/*
+The enterprise credentials a component reads, as a JSON list of {env, key,
+value, ref, path}: from the user's Secret when ref is set, else from key in the
+<fullname>-enterprise Secret, which holds the inline values. Empty on the
+community edition. Context: root, component (management, signal, flow-receiver
+or flow-enricher).
+*/}}
+{{- define "netbird.enterprise.secretEnv" -}}
+{{- $entries := list -}}
+{{- if eq (include "netbird.edition" .root) "enterprise" -}}
+{{- $e := include "netbird.enterprise" .root | fromJson -}}
+{{- $license := $e.licenseKey -}}
+{{- if and $license.value $license.secretKeyRef -}}
+{{- fail "enterprise.licenseKey: set value or secretKeyRef, not both" -}}
+{{- end -}}
+{{- if not (or $license.value $license.secretKeyRef) -}}
+{{- fail "enterprise.licenseKey.value or enterprise.licenseKey.secretKeyRef is required with edition: enterprise" -}}
+{{- end -}}
+{{- $entries = append $entries (dict "env" "NB_LICENSE_KEY" "key" "license-key" "value" $license.value "ref" $license.secretKeyRef "path" "enterprise.licenseKey.secretKeyRef") -}}
+{{- $nats := dict "key" "nats-urls" "value" $e.nats.urls "ref" $e.nats.urlsRef "path" "enterprise.nats.urlsRef" -}}
+{{- $needsNats := or (and $e.ha.enabled (has .component (list "management" "signal"))) (has .component (list "flow-receiver" "flow-enricher")) -}}
+{{- if $needsNats -}}
+{{- include "netbird.requireSecret" (dict "value" $e.nats.urls "ref" $e.nats.urlsRef "path" "enterprise.nats.urls" "hint" (ternary "traffic flow needs NATS with JetStream; set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without it" "high availability shares state through NATS" (has .component (list "flow-receiver" "flow-enricher")))) -}}
+{{- end -}}
+{{- $config := .root.Values.backend.split.management.config -}}
+{{- $store := default dict $config.storeConfig -}}
+{{- $storeDSN := dict "key" "store-dsn" "value" $store.dsn "ref" $store.dsnRef "path" "backend.split.management.config.storeConfig.dsnRef" -}}
+{{- if eq .component "management" -}}
+{{- if $e.ha.enabled -}}
+{{- include "netbird.requireSecret" (dict "value" $e.ha.redis.url "ref" $e.ha.redis.urlRef "path" "enterprise.highAvailability.redis.url") -}}
+{{- $entries = append $entries (dict "env" "NB_CACHE_REDIS_ADDRESS" "key" "redis-url" "value" $e.ha.redis.url "ref" $e.ha.redis.urlRef "path" "enterprise.highAvailability.redis.urlRef") -}}
+{{- $entries = append $entries (merge (dict "env" "NB_NATS_ENDPOINTS") $nats) -}}
+{{- end -}}
+{{- else if eq .component "signal" -}}
+{{- if $e.ha.enabled -}}{{- $entries = append $entries (merge (dict "env" "NATS_ENDPOINTS") $nats) -}}{{- end -}}
+{{- else if eq .component "flow-receiver" -}}
+{{- $entries = append $entries (merge (dict "env" "NB_FLOW_NATS_ENDPOINTS") $nats) -}}
+{{- /* Management signs the peers' flow tokens with the relay secret. */ -}}
+{{- $relay := .root.Values.backend.split.relay.config -}}
+{{- include "netbird.requireSecret" (dict "value" $relay.authSecret "ref" $relay.authSecretRef "path" "backend.split.relay.config.authSecret") -}}
+{{- $entries = append $entries (dict "env" "NB_FLOW_AUTH_SECRET" "key" "relay-auth-secret" "value" $relay.authSecret "ref" $relay.authSecretRef "path" "backend.split.relay.config.authSecretRef") -}}
+{{- else if eq .component "flow-enricher" -}}
+{{- $entries = append $entries (merge (dict "env" "NB_FLOW_NATS_ENDPOINTS") $nats) -}}
+{{- if ne (toString $store.engine) "postgres" -}}
+{{- fail "enterprise.flowEnricher needs backend.split.management.config.storeConfig.engine: postgres: flow events are stored in the management database; set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without traffic flow" -}}
+{{- end -}}
+{{- include "netbird.requireSecret" (dict "value" $store.dsn "ref" $store.dsnRef "path" "backend.split.management.config.storeConfig.dsn") -}}
+{{- range $env := list "NB_STORE_ENGINE_POSTGRES_DSN" "NB_MANAGEMENT_POSTGRES_DSN" "NB_TRAFFIC_EVENT_POSTGRES_DSN" -}}
+{{- $entries = append $entries (merge (dict "env" $env) $storeDSN) -}}
+{{- end -}}
+{{- $entries = append $entries (dict "env" "NB_MANAGEMENT_STORE_KEY" "key" "datastore-encryption-key" "value" $config.dataStoreEncryptionKey "ref" $config.dataStoreEncryptionKeyRef "path" "backend.split.management.config.dataStoreEncryptionKeyRef") -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $entries -}}
+{{- end -}}
+
+{{/* Env entries for netbird.enterprise.secretEnv. Context: root, entries. */}}
+{{- define "netbird.enterprise.env" -}}
+{{- range .entries }}
+- name: {{ .env }}
+  valueFrom:
+    secretKeyRef:
+      {{- if .ref }}
+      {{- include "netbird.secretKeyRef" (dict "ref" .ref "value" .value "path" .path) | nindent 6 }}
+      {{- else }}
+      name: {{ include "netbird.componentName" (dict "root" $.root "component" "enterprise") }}
+      key: {{ .key }}
+      {{- end }}
+{{- end }}
+{{- end -}}
+
+{{/* The enabled enterprise components, each with its values. Context: root. Returns JSON {component: values}. */}}
+{{- define "netbird.enterprise.components" -}}
+{{- $components := dict -}}
+{{- if eq (include "netbird.edition" .) "enterprise" -}}
+{{- $split := .Values.backend.split -}}
+{{- if $split.management.enabled }}{{- $_ := set $components "management" $split.management }}{{- end -}}
+{{- if $split.signal.enabled }}{{- $_ := set $components "signal" $split.signal }}{{- end -}}
+{{- $e := include "netbird.enterprise" . | fromJson -}}
+{{- if $e.flowReceiver }}{{- $_ := set $components "flow-receiver" .Values.enterprise.flowReceiver }}{{- end -}}
+{{- if $e.flowEnricher }}{{- $_ := set $components "flow-enricher" .Values.enterprise.flowEnricher }}{{- end -}}
+{{- end -}}
+{{- toJson $components -}}
 {{- end -}}

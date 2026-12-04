@@ -12,6 +12,8 @@ required=(
   --set backend.split.management.config.embeddedIdp.sessionCookieEncryptionKey=cookie-key
   --set backend.split.relay.config.authSecret=relay-secret
 )
+# The enterprise edition without traffic flow, which needs NATS and Postgres.
+enterprise=(--set edition=enterprise --set enterprise.licenseKey.value=license --set enterprise.flowReceiver.enabled=false --set enterprise.flowEnricher.enabled=false)
 
 # 1. No generation: every required credential needs a value or a ref.
 fails_with "backend.split.relay.config.authSecretRef is required" "${required[@]:0:4}"
@@ -186,7 +188,7 @@ lacks "netbird-tmp" "$out"
 # 20d. A rootless dashboard runs the -rootless variant of the default tag; a tag or digest you set is used as written.
 has 'image: "netbirdio/dashboard:v2.100.0-rootless"' "$(render "${required[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
 has 'image: "netbirdio/dashboard:build-abc123"' "$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.tag=build-abc123 --show-only templates/dashboard/deployment.yaml)"
-has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0-rootless"' "$(render "${required[@]}" --set edition=enterprise --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0-rootless"' "$(render "${required[@]}" "${enterprise[@]}" --set dashboard.rootless=true --show-only templates/dashboard/deployment.yaml)"
 out="$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.tag=v2.100.0-rootless --show-only templates/dashboard/deployment.yaml)"
 has 'image: "netbirdio/dashboard:v2.100.0-rootless"' "$out"
 out="$(render "${required[@]}" --set dashboard.rootless=true --set dashboard.image.digest=sha256:abc --show-only templates/dashboard/deployment.yaml)"
@@ -252,7 +254,6 @@ has "name: t-netbird-relay-metrics" "$out"; lacks "pod-name" "$out"
 out="$(render "${required[@]}")"
 has 'image: "netbirdio/management:0.84.1"' "$out"; has 'image: "netbirdio/signal:0.84.1"' "$out"
 lacks NB_SINGLE_INSTANCE_MODE "$out"; lacks SINGLE_NODE_MODE "$out"; lacks NETBIRD_ENCRYPTION_KEY "$out"
-enterprise=(--set edition=enterprise)
 out="$(render "${required[@]}" "${enterprise[@]}")"
 has 'image: "ghcr.io/netbirdio/management-cloud:0.84.1-enterprise.1"' "$out"
 has 'image: "ghcr.io/netbirdio/signal-cloud:0.84.1-enterprise.1"' "$out"
@@ -277,7 +278,9 @@ grep -A1 "name: NB_SINGLE_INSTANCE_MODE" <<<"$out" | grep -qF '"true"' || { echo
 grep -A1 "name: SINGLE_NODE_MODE" <<<"$out" | grep -qF '"true"' || { echo "FAIL: SINGLE_NODE_MODE"; exit 1; }
 grep -A4 "name: NETBIRD_ENCRYPTION_KEY" <<<"$out" | grep -qF "key: datastore-encryption-key" || { echo "FAIL: NETBIRD_ENCRYPTION_KEY"; exit 1; }
 test "$(grep -c '^  datastore-encryption-key:' <<<"$out")" = 1 || { echo "FAIL: the datastore key is stored once"; exit 1; }
-out="$(render "${enterprise[@]}" --values "$chart/tests/values/secret-refs.yaml")"
+# References only, traffic flow included: no Secret either.
+out="$(render --set edition=enterprise --values "$chart/tests/values/secret-refs.yaml")"
+lacks "kind: Secret" "$out"; has "name: t-netbird-flow-enricher" "$out"
 test "$(grep -A4 -E 'name: (NB_MANAGEMENT_DATASTORE_ENCRYPTION_KEY|NETBIRD_ENCRYPTION_KEY)$' <<<"$out" | grep -E '^ +(name|key): ' | grep -vE 'name: (NB_MANAGEMENT_DATASTORE|NETBIRD)_ENCRYPTION_KEY' | sort -u | grep -c .)" = 2 \
   || { echo "FAIL: NETBIRD_ENCRYPTION_KEY must read dataStoreEncryptionKeyRef"; exit 1; }
 fails_with "NB_SINGLE_INSTANCE_MODE is set more than once" "${required[@]}" "${enterprise[@]}" --set backend.split.management.env.NB_SINGLE_INSTANCE_MODE=false
@@ -285,12 +288,12 @@ fails_with "NETBIRD_ENCRYPTION_KEY is set more than once" "${required[@]}" "${en
 fails_with "set NETBIRD_ENCRYPTION_KEY in env or envFromSecret" "${required[@]}" "${enterprise[@]}" --set-string backend.split.management.overrideConfig='{}'
 has "name: NETBIRD_ENCRYPTION_KEY" "$(render "${required[@]}" "${enterprise[@]}" --set-string backend.split.management.overrideConfig='{}' --set backend.split.management.envFromSecret.NETBIRD_ENCRYPTION_KEY=s/k)"
 
-# 29. The enterprise edition runs single instance unless ha is enabled.
-fails_with "backend.split.management.replicaCount above 1 needs ha.enabled" "${required[@]}" "${enterprise[@]}" --set backend.split.management.replicaCount=2
-fails_with "backend.split.signal.replicaCount above 1 needs ha.enabled" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.replicaCount=2
+# 29. The enterprise edition runs single instance unless high availability is enabled.
+fails_with "backend.split.management.replicaCount above 1 needs enterprise.highAvailability.enabled" "${required[@]}" "${enterprise[@]}" --set backend.split.management.replicaCount=2
+fails_with "backend.split.signal.replicaCount above 1 needs enterprise.highAvailability.enabled" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.replicaCount=2
 # The community edition has no HA at all: one management and one signal replica.
-fails_with "backend.split.management.replicaCount above 1 needs ha.enabled, which needs edition: enterprise; the community edition" "${required[@]}" --set backend.split.management.replicaCount=2
-fails_with "backend.split.signal.replicaCount above 1 needs ha.enabled, which needs edition: enterprise; the community edition" "${required[@]}" --set backend.split.signal.replicaCount=2
+fails_with "backend.split.management.replicaCount above 1 needs enterprise.highAvailability.enabled, which needs edition: enterprise; the community edition" "${required[@]}" --set backend.split.management.replicaCount=2
+fails_with "backend.split.signal.replicaCount above 1 needs enterprise.highAvailability.enabled, which needs edition: enterprise; the community edition" "${required[@]}" --set backend.split.signal.replicaCount=2
 render "${enterprise[@]}" --values "$chart/examples/kind/values.yaml" >/dev/null
 
 # 30. helm test: a restricted pod curls the dashboard and management Services, from the edition's dashboard image without -rootless.
@@ -301,8 +304,8 @@ has "http://t-netbird-dashboard.netbird.svc:80/" "$out"; has "http://t-netbird-m
 has "runAsNonRoot: true" "$out"; has "runAsUser: 65532" "$out"
 lacks "runAsUser" "$(tests --api-versions security.openshift.io/v1)"
 has 'image: "netbirdio/dashboard:v2.100.0"' "$(tests --set dashboard.image.tag=v2.100.0-rootless --set dashboard.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000)"
-has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$(tests --set edition=enterprise --set backend.split.management.config.dataStoreEncryptionKey=k --set dashboard.enabled=false --set dashboard.image.repository=netbirdio/dashboard)"
-has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$(tests --set edition=enterprise)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$(tests "${enterprise[@]}" --set backend.split.management.config.dataStoreEncryptionKey=k --set dashboard.enabled=false --set dashboard.image.repository=netbirdio/dashboard)"
+has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$(tests "${enterprise[@]}")"
 lacks "t-netbird-dashboard" "$(tests --set dashboard.enabled=false)"
 ! tests --set dashboard.enabled=false --set backend.split.management.enabled=false >/dev/null 2>&1 || { echo "FAIL: test pod without dashboard and management"; exit 1; }
 
@@ -313,7 +316,7 @@ for i in docker.io/netbirdio/dashboard:v2.100.0-ubi ghcr.io/netbirdio/management
 test "$(grep -c "runAsNonRoot: true" <<<"$out")" = 4 || { echo "FAIL: want runAsNonRoot on 4 pods"; exit 1; }
 ! grep -qE "containerPort: (80|443)$" <<<"$out" || { echo "FAIL: privileged container port"; exit 1; }
 lacks "runAsUser" "$out"
-out="$(render "${required[@]}" "${certified[@]}" --set edition=enterprise --set dashboard.rootless=true)"
+out="$(render "${required[@]}" "${certified[@]}" "${enterprise[@]}" --set dashboard.rootless=true)"
 for i in docker.io/netbirdio/dashboard:v2.100.0-ubi ghcr.io/netbirdio/management-cloud:0.84.1-enterprise.1-ubi ghcr.io/netbirdio/signal-cloud:0.84.1-enterprise.1-ubi ghcr.io/netbirdio/relay:0.84.1-ubi; do has "image: \"$i\"" "$out"; done
 has 'image: "ghcr.io/netbirdio/management:0.81.0"' "$(render "${required[@]}" "${certified[@]}" --set backend.split.management.image.repository=ghcr.io/netbirdio/management --set backend.split.management.image.tag=0.81.0)"
 
@@ -432,15 +435,15 @@ lacks "name: t-netbird-signal" "$pdbs"; has "name: t-netbird-management" "$pdbs"
 single="$(render "${required[@]}")"
 lacks "topologySpreadConstraints" "$(render "${required[@]}" --show-only templates/split/management/deployment.yaml)"
 lacks "name: t-netbird-management" "$(awk '/^kind: PodDisruptionBudget/,/^---/' <<<"$single")"
-# Inline URLs: Redis goes to the credentials Secret, signal reads NATS as a plain value.
-inline=(--set ha.redis.urlRef=null --set ha.redis.url=redis://:p@redis:6379 --set ha.nats.urlsRef=null --set "ha.nats.urls={nats://a:4222,nats://b:4222}")
+# Inline URLs go to the <fullname>-enterprise Secret, which management and signal read.
+inline=(--set enterprise.highAvailability.redis.urlRef=null --set enterprise.highAvailability.redis.url=redis://:p@redis:6379 --set enterprise.nats.urlsRef=null --set "enterprise.nats.urls={nats://a:4222,nats://b:4222}")
 out="$(render "${required[@]}" "${ha[@]}" "${inline[@]}")"
-has 'ha-redis-url: "redis://:p@redis:6379"' "$out"
-has 'value: "nats://a:4222,nats://b:4222"' "$out"
+has 'redis-url: "redis://:p@redis:6379"' "$out"; has 'nats-urls: "nats://a:4222,nats://b:4222"' "$out"
+grep -A4 "name: NATS_ENDPOINTS" <<<"$(render "${required[@]}" "${ha[@]}" "${inline[@]}" --show-only templates/split/signal/deployment.yaml)" | grep -qF "name: t-netbird-enterprise" || { echo "FAIL: signal reads inline NATS from the enterprise Secret"; exit 1; }
 # Prerequisites.
-fails_with "ha.enabled needs edition: enterprise" "${required[@]}" "${ha[@]}" --set edition=community
-fails_with "ha.redis.url or ha.redis.urlRef is required" "${required[@]}" "${ha[@]}" --set ha.redis.urlRef=null
-fails_with "ha.nats.urls or ha.nats.urlsRef is required" "${required[@]}" "${ha[@]}" --set ha.nats.urlsRef=null
+fails_with "enterprise.highAvailability.enabled needs edition: enterprise" "${required[@]}" "${ha[@]}" --set edition=community
+fails_with "enterprise.highAvailability.redis.url or enterprise.highAvailability.redis.urlRef is required" "${required[@]}" "${ha[@]}" --set enterprise.highAvailability.redis.urlRef=null
+fails_with "enterprise.nats.urls or enterprise.nats.urlsRef is required" "${required[@]}" "${ha[@]}" --set enterprise.nats.urlsRef=null
 fails_with "storeConfig.engine: postgres" "${required[@]}" "${ha[@]}" --set backend.split.management.config.storeConfig.engine=sqlite
 fails_with "embeddedIdp.storage.type: postgres" "${required[@]}" "${ha[@]}" --set backend.split.management.config.embeddedIdp.storage.type=sqlite3
 fails_with "persistence.enabled: false" "${required[@]}" "${ha[@]}" --set backend.split.management.persistence.enabled=true
@@ -455,7 +458,8 @@ lacks "NETBIRD_CLOUD_POSTGRES_DSN" "$(render "${required[@]}" --set backend.spli
 pg=(--set backend.split.management.config.storeConfig.engine=postgres --set backend.split.management.config.storeConfig.dsn=postgres://x)
 events() { render "${required[@]}" "${pg[@]}" "$@" --show-only templates/split/management/deployment.yaml; }
 for edition in community enterprise; do
-  out="$(events --set edition=$edition --set backend.split.management.activityEventStore.engine=postgres)"
+  args=(--set edition=community); [ "$edition" = enterprise ] && args=("${enterprise[@]}")
+  out="$(events "${args[@]}" --set backend.split.management.activityEventStore.engine=postgres)"
   grep -A1 "name: NB_ACTIVITY_EVENT_STORE_ENGINE" <<<"$out" | grep -qF "value: postgres" || { echo "FAIL: $edition activity events on postgres"; exit 1; }
   grep -A4 "name: NB_ACTIVITY_EVENT_POSTGRES_DSN\$" <<<"$out" | grep -qF 'store-dsn' || { echo "FAIL: $edition activity events read the store DSN"; exit 1; }
 done
@@ -467,7 +471,7 @@ lacks "NB_ACTIVITY_EVENT" "$out"
 has "name: NB_ACTIVITY_EVENT_STORE_ENGINE" "$(events --set backend.split.management.env.NB_ACTIVITY_EVENT_STORE_ENGINE=postgres)"
 fails_with "is set more than once" "${required[@]}" "${pg[@]}" --set backend.split.management.activityEventStore.engine=postgres --set backend.split.management.env.NB_ACTIVITY_EVENT_STORE_ENGINE=postgres
 fails_with "activityEventStore.engine: postgres needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" --set backend.split.management.activityEventStore.engine=postgres
-fails_with "activityEventStore.engine: sqlite cannot be used with ha.enabled" "${required[@]}" "${ha[@]}" --set backend.split.management.activityEventStore.engine=sqlite
+fails_with "activityEventStore.engine: sqlite cannot be used with enterprise.highAvailability.enabled" "${required[@]}" "${ha[@]}" --set backend.split.management.activityEventStore.engine=sqlite
 fails_with "activityEventStore.engine must be empty, sqlite or postgres" "${required[@]}" --set backend.split.management.activityEventStore.engine=mysql
 fails_with "activityEventStore.engine needs the config the chart generates" "${required[@]}" --set backend.split.management.activityEventStore.engine=sqlite --set-string backend.split.management.overrideConfig='{}'
 
@@ -479,14 +483,15 @@ out="$(render --values "$chart/examples/openshift/values.yaml" --api-versions se
 has "scheme: HTTPS" "$out"; has "path: /oauth2/.well-known/openid-configuration" "$out"; lacks "tcpSocket" "$out"
 
 # 42. Values from a chart without the HA blocks (helm upgrade --reuse-values) render, HA off and budgets on.
-old=(--set ha=null --set backend.split.management.podDisruptionBudget=null --set backend.split.signal.podDisruptionBudget=null --set backend.split.management.activityEventStore=null --set backend.split.management.readinessProbe=null)
+old=(--set enterprise.nats=null --set enterprise.highAvailability=null --set backend.split.management.podDisruptionBudget=null --set backend.split.signal.podDisruptionBudget=null --set backend.split.management.activityEventStore=null --set backend.split.management.readinessProbe=null)
 render "${required[@]}" "${old[@]}" >/dev/null
 render "${required[@]}" "${enterprise[@]}" "${old[@]}" >/dev/null
+fails_with "enterprise.licenseKey.value or enterprise.licenseKey.secretKeyRef is required" "${required[@]}" --set enterprise=null --set edition=enterprise
 # Changing an inline HA URL rolls management; HA by reference, or no HA, leaves the checksum as it was.
 sum() { render "${required[@]}" "$@" --show-only templates/split/management/deployment.yaml | grep "checksum/credentials"; }
-inline=(--set ha.redis.urlRef=null --set ha.nats.urlsRef=null --set "ha.nats.urls={nats://a:4222}")
-test "$(sum "${ha[@]}" "${inline[@]}" --set ha.redis.url=redis://:one@r:6379)" != "$(sum "${ha[@]}" "${inline[@]}" --set ha.redis.url=redis://:two@r:6379)" || { echo "FAIL: an inline Redis URL change must roll management"; exit 1; }
-test "$(sum)" = "$(sum --set ha.redis.url=redis://ignored)" || { echo "FAIL: the checksum must not change while ha is off and nothing is inline"; exit 1; }
+inline=(--set enterprise.highAvailability.redis.urlRef=null --set enterprise.nats.urlsRef=null --set "enterprise.nats.urls={nats://a:4222}")
+test "$(sum "${ha[@]}" "${inline[@]}" --set enterprise.highAvailability.redis.url=redis://:one@r:6379)" != "$(sum "${ha[@]}" "${inline[@]}" --set enterprise.highAvailability.redis.url=redis://:two@r:6379)" || { echo "FAIL: an inline Redis URL change must roll management"; exit 1; }
+test "$(sum)" = "$(sum --set enterprise.highAvailability.redis.url=redis://ignored)" || { echo "FAIL: the checksum must not change on the community edition"; exit 1; }
 # A NETBIRD_CLOUD_POSTGRES_DSN of your own replaces the chart's, for an integrations database apart.
 own="$(render "${required[@]}" "${enterprise[@]}" "${pg[@]}" --set backend.split.management.envFromSecret.NETBIRD_CLOUD_POSTGRES_DSN=integrations/dsn --show-only templates/split/management/deployment.yaml)"
 test "$(grep -c "name: NETBIRD_CLOUD_POSTGRES_DSN" <<<"$own")" = 1 || { echo "FAIL: want one NETBIRD_CLOUD_POSTGRES_DSN, yours"; exit 1; }
@@ -516,5 +521,43 @@ out="$(render "${required[@]}" "${ingresses[@]}" --show-only templates/split/sig
 grep -qx "  name: t-netbird-signal" <<<"$out" || { echo "FAIL: signal gRPC Ingress name"; exit 1; }; has "path: /signalexchange.SignalExchange" "$out"; has "name: t-netbird-signal-grpc" "$out"; lacks "ws-proxy" "$out"
 out="$(render "${required[@]}" "${ingresses[@]}" --show-only templates/split/signal/ingress-http.yaml)"
 has "path: /ws-proxy/signal" "$out"; test "$(grep -c "name: t-netbird-signal-http" <<<"$out")" = 2 || { echo "FAIL: want the signal HTTP Ingress and its backend named signal-http"; exit 1; }
+# 44. Enterprise: the license key, from exactly one source, on every enterprise service; traffic flow on by default.
+flow=(--set edition=enterprise --set enterprise.licenseKey.value=license --set "enterprise.nats.urls={nats://n:4222}" "${pg[@]}")
+fails_with "enterprise.licenseKey: set value or secretKeyRef, not both" "${required[@]}" "${flow[@]}" --set enterprise.licenseKey.secretKeyRef.name=s --set enterprise.licenseKey.secretKeyRef.key=k
+fails_with "enterprise.licenseKey.value or enterprise.licenseKey.secretKeyRef is required" "${required[@]}" "${flow[@]}" --set enterprise.licenseKey.value=
+fails_with "enterprise.licenseKey.secretKeyRef.key is required" "${required[@]}" "${flow[@]}" --set enterprise.licenseKey.value= --set enterprise.licenseKey.secretKeyRef.name=s
+fails_with "traffic flow needs NATS with JetStream" "${required[@]}" "${flow[@]}" --set "enterprise.nats.urls=null"
+fails_with "enterprise.flowEnricher needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" "${flow[@]}" --set backend.split.management.config.storeConfig.engine=sqlite
+out="$(render "${required[@]}" "${flow[@]}")"
+has 'image: "ghcr.io/netbirdio/flow-receiver-cloud:0.84.1-enterprise.1"' "$out"; has 'image: "ghcr.io/netbirdio/flow-enricher-cloud:0.84.1-enterprise.1"' "$out"
+test "$(grep -c "name: NB_LICENSE_KEY" <<<"$out")" = 4 || { echo "FAIL: management, signal and both flow services get NB_LICENSE_KEY"; exit 1; }
+has 'license-key: "license"' "$out"; has 'relay-auth-secret: "relay-secret"' "$out"
+management="$(render "${required[@]}" "${flow[@]}" --show-only templates/split/management/deployment.yaml)"
+grep -A1 "name: NB_TRAFFIC_FLOW_ADDRESS" <<<"$management" | grep -qF 'value: "https://netbird.example.com:443"' || { echo "FAIL: management advertises the receiver"; exit 1; }
+grep -A4 "name: NB_TRAFFIC_EVENT_POSTGRES_DSN" <<<"$management" | grep -qF 'store-dsn' || { echo "FAIL: management reads flow events from the store"; exit 1; }
+enricher="$(render "${required[@]}" "${flow[@]}" --show-only templates/enterprise/flow-enricher/deployment.yaml)"
+for env in NB_STORE_ENGINE_POSTGRES_DSN NB_MANAGEMENT_POSTGRES_DSN NB_TRAFFIC_EVENT_POSTGRES_DSN; do
+  grep -A4 "name: $env\$" <<<"$enricher" | grep -qF 'key: store-dsn' || { echo "FAIL: enricher $env"; exit 1; }
+done
+grep -A4 "name: NB_MANAGEMENT_STORE_KEY" <<<"$enricher" | grep -qF 'key: datastore-encryption-key' || { echo "FAIL: enricher store key"; exit 1; }
+receiver="$(render "${required[@]}" "${flow[@]}" --show-only templates/enterprise/flow-receiver/deployment.yaml)"
+grep -A4 "name: NB_FLOW_AUTH_SECRET" <<<"$receiver" | grep -qF 'key: relay-auth-secret' || { echo "FAIL: receiver verifies tokens with the relay secret"; exit 1; }
+lacks "kind: PodDisruptionBudget" "$receiver"; lacks "kind: Ingress" "$receiver"
+# The receiver scales on its own, with budget and spread; its Ingress routes the gRPC service.
+receiver="$(render "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.replicaCount=3 --set enterprise.flowReceiver.ingress.enabled=true --show-only templates/enterprise/flow-receiver/deployment.yaml)"
+has "replicas: 3" "$receiver"; has "kind: PodDisruptionBudget" "$receiver"; has "topologyKey: topology.kubernetes.io/zone" "$receiver"; has "path: /flow.FlowService" "$receiver"
+# By reference: the user's Secret on every service, and no enterprise Secret.
+out="$(render "${required[@]}" "${flow[@]}" --set enterprise.licenseKey.value= --set enterprise.licenseKey.secretKeyRef.name=lic --set enterprise.licenseKey.secretKeyRef.key=key --set enterprise.nats.urls=null --set enterprise.nats.urlsRef.name=nats --set enterprise.nats.urlsRef.key=urls --set backend.split.management.config.storeConfig.dsn= --set backend.split.management.config.storeConfig.dsnRef.name=db --set backend.split.management.config.storeConfig.dsnRef.key=dsn --set backend.split.management.config.dataStoreEncryptionKey= --set backend.split.management.config.dataStoreEncryptionKeyRef.name=enc --set backend.split.management.config.dataStoreEncryptionKeyRef.key=k --set backend.split.relay.config.authSecret= --set backend.split.relay.config.authSecretRef.name=relay --set backend.split.relay.config.authSecretRef.key=k)"
+lacks "name: t-netbird-enterprise" "$out"; test "$(grep -c 'name: "lic"' <<<"$out")" = 4 || { echo "FAIL: the license Secret on four services"; exit 1; }
+# The enterprise Secret goes to each namespace a component runs in.
+out="$(render "${required[@]}" "${flow[@]}" --set enterprise.flowEnricher.namespace=flows --show-only templates/enterprise/secret.yaml)"
+has "namespace: flows" "$out"; has "namespace: netbird" "$out"
+# Opting out of flow needs neither NATS nor Postgres; the community edition renders none of it.
+out="$(render "${required[@]}" "${enterprise[@]}")"
+lacks "flow-receiver" "$out"; lacks "NB_TRAFFIC" "$out"; lacks "nats-urls" "$out"
+out="$(render "${required[@]}" --set enterprise.licenseKey.value=license)"
+lacks "flow-" "$out"; lacks "NB_LICENSE_KEY" "$out"; lacks "t-netbird-enterprise" "$out"
+# The HA example runs two receivers.
+has "replicas: 2" "$(render "${required[@]}" "${ha[@]}" --show-only templates/enterprise/flow-receiver/deployment.yaml)"
 
 echo "render checks passed"
