@@ -17,6 +17,7 @@ func TestChart(t *testing.T) {
 	l := &shared.Lifecycle{Env: env, BackendImage: backendImage}
 	shared.Run(t,
 		shared.Step{Name: "management and signal run two replicas each, not single instance", Run: testReplicas},
+		shared.Step{Name: "the flow receiver (two replicas) and the flow enricher run", Run: testFlow},
 		shared.Step{Name: "the dashboard, the API, the IdP and the WebSocket proxies answer through the ingress", Run: l.HTTPRoutes},
 		shared.Step{Name: "peers connect directly", Run: l.DirectConnection},
 		shared.Step{Name: "peers connect through the relay", Run: l.RelayedConnection},
@@ -48,6 +49,25 @@ func testReplicas(t *testing.T) {
 	}
 	if n := strings.Count(logs, "Starting CloudServer"); n < 2 {
 		t.Fatalf(`want "Starting CloudServer" from both management replicas, got %d`, n)
+	}
+}
+
+// testFlow checks the flow services come up on the enterprise images. The
+// enricher reads the JetStream stream the receiver creates, so it stays
+// ready only once the receiver has reached NATS. The suite's placeholder
+// license makes the receiver reject the peers' events, so none are checked.
+func testFlow(t *testing.T) {
+	for component, want := range map[string]int32{"flow-receiver": 2, "flow-enricher": 1} {
+		replicas, err := env.DeploymentReplicas(t.Context(), "netbird-"+component)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if replicas != want {
+			t.Fatalf("netbird-%s asks for %d replicas, want %d", component, replicas, want)
+		}
+		if err := env.WaitDeploymentImage(t.Context(), "netbird-"+component, backendImage(component, env.DefaultVersion)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

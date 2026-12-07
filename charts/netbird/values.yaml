@@ -20,29 +20,190 @@ fullnameOverride: ""
 
 # community or enterprise. enterprise runs the enterprise images of the
 # dashboard, management and signal (the relay has no enterprise build) and sets
-# the environment they need. Management and signal run one replica each unless
-# ha is enabled. Paid modules need a license; see docs/enterprise.md.
+# the environment they need, configured under enterprise below. Management and
+# signal run one replica each unless enterprise.highAvailability is enabled.
 edition: community
 
-# High availability (edition: enterprise only): management and signal run
-# several replicas and share state through Redis and NATS, which you host.
-# Needs the postgres store, the embedded IdP on postgres (or off) and
-# management persistence off; the render says what is missing. See docs/ha.md.
-ha:
-  enabled: false
-  redis:
-    # One redis:// or rediss:// URL, password included. Standalone Redis only:
-    # no Cluster or Sentinel. Set url or urlRef.
-    url: ""
-    # References a key in a Secret in management's namespace.
-    urlRef: {}
+# Enterprise edition settings, read only with edition: enterprise. See docs/enterprise.md.
+enterprise:
+  # Passed to management, signal and the flow services as NB_LICENSE_KEY.
+  # Set exactly one: value, or secretKeyRef ({name, key}) to a Secret in each
+  # of their namespaces. An inline value goes into the <fullname>-enterprise Secret.
+  licenseKey:
+    value: ""
+    secretKeyRef: {}
+
+  # NATS for traffic flow and high availability. Traffic flow needs JetStream
+  # (nats-server --jetstream). Set urls or urlsRef.
   nats:
-    # NATS server URLs, e.g. [nats://nats-0.nats:4222, nats://nats-1.nats:4222,
-    # nats://nats-2.nats:4222]. Run at least 3 nodes. Set urls or urlsRef.
+    # e.g. [nats://nats-0.nats:4222, nats://nats-1.nats:4222, nats://nats-2.nats:4222]
     urls: []
-    # References a key holding the URLs, comma-separated, in a Secret that
-    # exists in both management's and signal's namespaces.
+    # A key holding the URLs, comma-separated, in a Secret in every enterprise
+    # component's namespace.
     urlsRef: {}
+
+  # Management and signal run several replicas, sharing state through Redis
+  # and NATS. Needs the postgres store, the embedded IdP on postgres (or off)
+  # and management persistence off; the render says what is missing. See docs/ha.md.
+  highAvailability:
+    enabled: false
+    redis:
+      # One redis:// or rediss:// URL, password included. Standalone Redis only:
+      # no Cluster or Sentinel. Set url or urlRef.
+      url: ""
+      urlRef: {}
+
+  # Traffic flow: peers send connection events to the receiver, which queues
+  # them in NATS JetStream; the enricher stores them in the management
+  # database (postgres only). On by default; set enabled: false on both to opt out.
+  flowReceiver:
+    enabled: true
+    # Overrides global.namespace for this component.
+    namespace: ""
+    replicaCount: 1
+    rootless: false
+    image:
+      # Empty picks ghcr.io/netbirdio/flow-receiver-cloud at the chart's version.
+      repository: ""
+      tag: ""
+      digest: ""
+      pullPolicy: IfNotPresent
+      pullSecrets: []
+    serviceAccount:
+      create: true
+      annotations: {}
+      name: ""
+      automountServiceAccountToken: false
+    deployment:
+      annotations: {}
+    pod:
+      annotations: {}
+      securityContext: {}
+    container:
+      port: 8084
+      securityContext: {}
+    resources: {}
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+    # Empty with replicaCount above 1: soft spread over zones and nodes.
+    topologySpreadConstraints: []
+    # With replicaCount above 1 only.
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1
+    env: {}
+    envRaw: []
+    envFromSecret: {}
+    lifecycle: {}
+    metrics:
+      port: 9090
+    config:
+      # Required while the receiver is enabled: the address peers send flows
+      # to, given to management as NB_TRAFFIC_FLOW_ADDRESS, such as
+      # https://netbird.example.com:443. Route /flow.FlowService on it to this
+      # Service. With the receiver disabled, set it to a receiver running
+      # elsewhere, and management still advertises it.
+      address: ""
+      # How often peers send flows, given to management as
+      # NB_TRAFFIC_FLOW_INTERVAL. Peers get no flow configuration without it.
+      interval: 60s
+      # The JetStream stream the receiver creates and the enricher reads.
+      natsStream: NETBIRD_FLOW_EVENTS
+      logLevel: info
+    livenessProbe:
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      tcpSocket:
+        port: grpc
+    readinessProbe:
+      initialDelaySeconds: 5
+      periodSeconds: 5
+      tcpSocket:
+        port: grpc
+    volumeMounts: []
+    volumes: []
+    service:
+      type: ClusterIP
+      port: 80
+      # gRPC through Gateway API needs HTTP/2 cleartext. Set "" to omit.
+      appProtocol: kubernetes.io/h2c
+      # Most ingress controllers ignore appProtocol. Traefik needs:
+      #   traefik.ingress.kubernetes.io/service.serversscheme: h2c
+      annotations: {}
+    ingress:
+      enabled: false
+      className: ""
+      # ingress-nginx needs:
+      #   nginx.ingress.kubernetes.io/backend-protocol: GRPC
+      annotations: {}
+      hosts:
+        - host: netbird.example.com
+          paths:
+            - path: /flow.FlowService
+              pathType: ImplementationSpecific
+      tls: []
+
+  flowEnricher:
+    enabled: true
+    namespace: ""
+    replicaCount: 1
+    rootless: false
+    image:
+      # Empty picks ghcr.io/netbirdio/flow-enricher-cloud at the chart's version.
+      repository: ""
+      tag: ""
+      digest: ""
+      pullPolicy: IfNotPresent
+      pullSecrets: []
+    serviceAccount:
+      create: true
+      annotations: {}
+      name: ""
+      automountServiceAccountToken: false
+    deployment:
+      annotations: {}
+    pod:
+      annotations: {}
+      securityContext: {}
+    container:
+      securityContext: {}
+    resources: {}
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+    topologySpreadConstraints: []
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1
+    env: {}
+    envRaw: []
+    envFromSecret: {}
+    lifecycle: {}
+    metrics:
+      port: 9090
+    config:
+      # How long flow events are kept, e.g. 168h. Empty keeps the enricher's default (24h).
+      retentionPeriod: ""
+      logLevel: info
+      # The datastore encryption key, which must match management's
+      # (backend.split.management.config.dataStoreEncryptionKey). Empty uses
+      # management's; set it here when management runs outside this release.
+      dataStoreEncryptionKey: ""
+      # References a key in a Secret in the enricher's namespace. Mutually exclusive with dataStoreEncryptionKey.
+      dataStoreEncryptionKeyRef: {}
+    livenessProbe:
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      tcpSocket:
+        port: metrics
+    readinessProbe:
+      initialDelaySeconds: 5
+      periodSeconds: 5
+      tcpSocket:
+        port: metrics
+    volumeMounts: []
+    volumes: []
 
 # The dashboard is always deployed. It is stateless and can be scaled independently.
 dashboard:
@@ -279,7 +440,7 @@ backend:
 
       # Where management keeps its activity events (the audit log): sqlite, in
       # the data directory, or postgres, in the main store's database, which
-      # needs storeConfig.engine: postgres. Empty: postgres with ha.enabled,
+      # needs storeConfig.engine: postgres. Empty: postgres with enterprise.highAvailability.enabled,
       # sqlite otherwise. With persistence off, sqlite events are lost on every
       # restart. Events already in sqlite are not moved; see docs/ha.md.
       activityEventStore:

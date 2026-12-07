@@ -1,6 +1,7 @@
 {{- if .Values.backend.split.management.enabled }}
 {{- $values := .Values.backend.split.management -}}
-{{- $ha := include "netbird.ha" . | fromJson -}}
+{{- $ha := (include "netbird.enterprise" . | fromJson).ha -}}
+{{- $flow := include "netbird.enterprise" . | fromJson -}}
 {{- $name := include "netbird.componentName" (dict "root" . "component" "management") -}}
 {{- $port := include "netbird.containerPort" (dict "root" . "values" $values "rootlessPort" 8080) -}}
 {{- $credentialsName := printf "%s-credentials" $name -}}
@@ -26,8 +27,14 @@
 {{- range $secretEnv -}}{{- $reservedEnv = append $reservedEnv .env -}}{{- end -}}
 {{- end -}}
 {{- $enterprise := eq (include "netbird.edition" .) "enterprise" -}}
+{{- $enterpriseEnv := include "netbird.enterprise.secretEnv" (dict "root" . "component" "management") | fromJsonArray -}}
+{{- $enterpriseInline := dict -}}
+{{- range $enterpriseEnv -}}{{- $reservedEnv = append $reservedEnv .env -}}{{- if not .ref -}}{{- $_ := set $enterpriseInline .key .value -}}{{- end -}}{{- end -}}
+{{- /* Traffic flow: peers send flows to the receiver at this address and interval, in this release or elsewhere; with the address set, management opens the traffic event store in its database at start-up. */ -}}
+{{- $flowReceiver := and $enterprise $flow.flow.address -}}
+{{- if $flowReceiver -}}{{- $reservedEnv = concat $reservedEnv (list "NB_TRAFFIC_FLOW_ADDRESS" "NB_TRAFFIC_FLOW_INTERVAL" "NB_TRAFFIC_EVENT_STORE_ENGINE") -}}{{- end -}}
 {{- if and $ha.enabled $values.overrideConfig -}}
-{{- fail "ha.enabled does not support backend.split.management.overrideConfig: the chart renders the HA settings with the config it generates" -}}
+{{- fail "enterprise.highAvailability.enabled does not support backend.split.management.overrideConfig: the chart renders the HA settings with the config it generates" -}}
 {{- end -}}
 {{- if $enterprise -}}
 {{- $reservedEnv = append $reservedEnv "NB_SINGLE_INSTANCE_MODE" -}}
@@ -35,6 +42,9 @@
 {{- range $values.envRaw -}}{{- $userEnv = append $userEnv .name -}}{{- end -}}
 {{- if and $values.overrideConfig (not (has "NETBIRD_ENCRYPTION_KEY" $userEnv)) -}}
 {{- fail "backend.split.management: with overrideConfig and edition: enterprise, set NETBIRD_ENCRYPTION_KEY in env or envFromSecret to the datastore encryption key" -}}
+{{- end -}}
+{{- if and $values.overrideConfig $flowReceiver (not (has "NB_TRAFFIC_EVENT_POSTGRES_DSN" $userEnv)) -}}
+{{- fail "backend.split.management: with overrideConfig and enterprise.flowReceiver.config.address, set NB_TRAFFIC_EVENT_POSTGRES_DSN in env or envFromSecret to the PostgreSQL DSN for traffic events" -}}
 {{- end -}}
 {{- end -}}
 apiVersion: apps/v1
@@ -61,9 +71,9 @@ spec:
     metadata:
       annotations:
         checksum/config: {{ (include (print .Template.BasePath "/split/management/configmap.yaml") . | fromYaml).data | toJson | sha256sum }}
-        {{- /* With HA, inline URLs live in the credentials Secret too; hashed only then, so other releases keep their checksum. */}}
+        {{- /* Inline enterprise credentials live in the enterprise Secret; hashed only when set, so other releases keep their checksum. */}}
         {{- $credentials := dict "management" $values.config "relay" $relayValues.config }}
-        {{- if and $ha.enabled (or $ha.redis.url $ha.nats.urls) }}{{- $_ := set $credentials "ha" (dict "redis" $ha.redis.url "nats" $ha.nats.urls) }}{{- end }}
+        {{- if $enterpriseInline }}{{- $_ := set $credentials "enterprise" $enterpriseInline }}{{- end }}
         checksum/credentials: {{ include "netbird.credentialsChecksum" (dict "root" . "data" $credentials) }}
         {{- with $values.pod.annotations }}
         {{- toYaml . | nindent 8 }}
@@ -122,6 +132,15 @@ spec:
             - name: NB_ACTIVITY_EVENT_STORE_ENGINE
               value: {{ . }}
             {{- end }}
+            {{- if $flowReceiver }}
+            - name: NB_TRAFFIC_FLOW_ADDRESS
+              value: {{ $flow.flow.address | quote }}
+            - name: NB_TRAFFIC_FLOW_INTERVAL
+              value: {{ $flow.flow.interval | quote }}
+            - name: NB_TRAFFIC_EVENT_STORE_ENGINE
+              value: postgres
+            {{- end }}
+            {{- include "netbird.enterprise.env" (dict "root" . "entries" $enterpriseEnv) | nindent 12 }}
             {{- if not $values.overrideConfig }}
             {{- range $secretEnv }}
             - name: {{ .env }}

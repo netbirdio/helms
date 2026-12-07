@@ -122,18 +122,12 @@ chart-managed credentials Secret under key, with data (default value).
 {{- $entries = append $entries (merge (dict "env" "NETBIRD_CLOUD_POSTGRES_DSN") $storeDSN) -}}
 {{- end -}}
 {{- end -}}
+{{- if and (eq (include "netbird.edition" .) "enterprise") (include "netbird.enterprise" . | fromJson).flow.address -}}
+{{- $entries = append $entries (merge (dict "env" "NB_TRAFFIC_EVENT_POSTGRES_DSN") $storeDSN) -}}
+{{- end -}}
 {{- if eq (include "netbird.management.activityEventEngine" .) "postgres" -}}
 {{- /* Activity events too, instead of SQLite in the data directory. */ -}}
 {{- $entries = append $entries (merge (dict "env" "NB_ACTIVITY_EVENT_POSTGRES_DSN") $storeDSN) -}}
-{{- end -}}
-{{- end -}}
-{{- with (include "netbird.ha" . | fromJson) -}}
-{{- if .enabled -}}
-{{- include "netbird.requireSecret" (dict "value" .redis.url "ref" .redis.urlRef "path" "ha.redis.url") -}}
-{{- $entries = append $entries (dict "env" "NB_CACHE_REDIS_ADDRESS" "key" "ha-redis-url" "value" .redis.url "ref" .redis.urlRef "path" "ha.redis.urlRef") -}}
-{{- $natsURLs := join "," (default list .nats.urls) -}}
-{{- include "netbird.requireSecret" (dict "value" $natsURLs "ref" .nats.urlsRef "path" "ha.nats.urls") -}}
-{{- $entries = append $entries (dict "env" "NB_NATS_ENDPOINTS" "key" "ha-nats-urls" "value" $natsURLs "ref" .nats.urlsRef "path" "ha.nats.urlsRef") -}}
 {{- end -}}
 {{- end -}}
 {{- $idp := $config.embeddedIdp -}}
@@ -183,18 +177,18 @@ chart-managed credentials Secret under key, with data (default value).
 {{/*
 Where management keeps its activity events: "postgres" (the main store's
 database), "sqlite" (the data directory), or "" to leave management's default,
-SQLite. activityEventStore.engine sets it; empty means postgres with ha.enabled.
+SQLite. activityEventStore.engine sets it; empty means postgres with enterprise.highAvailability.enabled.
 Context: root.
 */}}
 {{- define "netbird.management.activityEventEngine" -}}
 {{- $values := .Values.backend.split.management -}}
-{{- $ha := include "netbird.ha" . | fromJson -}}
+{{- $ha := (include "netbird.enterprise" . | fromJson).ha -}}
 {{- $engine := toString (default "" (default dict $values.activityEventStore).engine) -}}
 {{- if not (has $engine (list "" "sqlite" "postgres")) -}}
 {{- fail (printf "backend.split.management.activityEventStore.engine must be empty, sqlite or postgres, got %q" $engine) -}}
 {{- end -}}
 {{- if and $ha.enabled (eq $engine "sqlite") -}}
-{{- fail "backend.split.management.activityEventStore.engine: sqlite cannot be used with ha.enabled: every replica must read the same events" -}}
+{{- fail "backend.split.management.activityEventStore.engine: sqlite cannot be used with enterprise.highAvailability.enabled: every replica must read the same events" -}}
 {{- end -}}
 {{- if and $engine $values.overrideConfig -}}
 {{- fail "backend.split.management.activityEventStore.engine needs the config the chart generates, not overrideConfig; set NB_ACTIVITY_EVENT_STORE_ENGINE in env instead" -}}

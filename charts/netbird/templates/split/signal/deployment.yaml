@@ -20,9 +20,17 @@ spec:
       {{- include "netbird.selectorLabels" (dict "root" . "component" "signal") | nindent 6 }}
   template:
     metadata:
-      {{- with $values.pod.annotations }}
+      {{- /* Inline enterprise credentials restart the pods when they change. */}}
+      {{- $inline := dict }}
+      {{- range include "netbird.enterprise.secretEnv" (dict "root" . "component" "signal") | fromJsonArray }}{{- if not .ref }}{{- $_ := set $inline .key .value }}{{- end }}{{- end }}
+      {{- if or $values.pod.annotations $inline }}
       annotations:
+        {{- with $inline }}
+        checksum/credentials: {{ include "netbird.credentialsChecksum" (dict "root" $ "data" .) }}
+        {{- end }}
+        {{- with $values.pod.annotations }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
       labels:
         {{- include "netbird.selectorLabels" (dict "root" . "component" "signal") | nindent 8 }}
@@ -72,9 +80,9 @@ spec:
           {{- $reserved := list }}
           {{- if $values.config.pprofAddress }}{{- $reserved = append $reserved "NB_PPROF_ADDR" }}{{- end }}
           {{- if $enterprise }}{{- $reserved = append $reserved "SINGLE_NODE_MODE" }}{{- end }}
-          {{- $ha := include "netbird.ha" $ | fromJson }}
-          {{- $nats := $ha.nats }}
-          {{- if $ha.enabled }}{{- $reserved = append $reserved "NATS_ENDPOINTS" }}{{- end }}
+          {{- $ha := (include "netbird.enterprise" $ | fromJson).ha }}
+          {{- $secretEnv := include "netbird.enterprise.secretEnv" (dict "root" $ "component" "signal") | fromJsonArray }}
+          {{- range $secretEnv }}{{- $reserved = append $reserved .env }}{{- end }}
           {{- if or $values.config.pprofAddress $enterprise $values.env $values.envRaw $values.envFromSecret }}
           env:
             {{- with $values.config.pprofAddress }}
@@ -85,16 +93,7 @@ spec:
             - name: SINGLE_NODE_MODE
               value: {{ ternary "false" "true" $ha.enabled | quote }}
             {{- end }}
-            {{- if $ha.enabled }}
-            - name: NATS_ENDPOINTS
-              {{- if $nats.urlsRef }}
-              valueFrom:
-                secretKeyRef:
-                  {{- include "netbird.secretKeyRef" (dict "ref" $nats.urlsRef "value" (join "," $nats.urls) "path" "ha.nats.urlsRef") | nindent 18 }}
-              {{- else }}
-              value: {{ join "," (default list $nats.urls) | quote }}
-              {{- end }}
-            {{- end }}
+            {{- include "netbird.enterprise.env" (dict "root" $ "entries" $secretEnv) | nindent 12 }}
             {{- include "netbird.env" (dict "values" $values "reserved" $reserved) | nindent 12 }}
           {{- end }}
           {{- with $values.lifecycle }}
