@@ -83,7 +83,7 @@ Then install with the guide's command:
 helm upgrade --install netbird charts/netbird --namespace netbird --create-namespace --values values-production.yaml --wait
 ```
 
-An `image.repository` or `image.tag` you set wins over the edition's default, for example to pull from a mirror. Leave both empty to follow the edition. A community repository or tag (`netbirdio/management`, `0.84.1`) fails the render, since it would keep the community build or ask the enterprise repository for a tag it does not have. So does any management or signal tag without `-enterprise`, such as an older release left pinned in the values; an `image.digest` pins the image regardless of its tag.
+An `image.repository` or `image.tag` you set wins over the edition's default, for example to pull from a mirror. Leave both empty to follow the edition. A community repository or tag (`netbirdio/management`, `0.84.1`) fails the render, since it would keep the community build or ask the enterprise repository for a tag it does not have. So does a plain release tag on management or signal (`0.83.0`, `v0.83.0`), such as an older release left pinned in the values. Other tags, such as CI or development builds, pass unchecked, and an `image.digest` pins the image regardless of its tag.
 
 `global.imageRegistry` is prefixed to the full repository, so a mirror serves the enterprise images under `<registry>/ghcr.io/netbirdio/` and the community ones under `<registry>/netbirdio/`. That matches a pull-through cache per upstream registry. To use one flat layout instead, set each component's `image.repository`.
 

@@ -102,9 +102,9 @@ for a tag it does not have. */ -}}
 {{- if or (and (ne $community.repository $enterprise.repository) (eq (toString $image.repository) $community.repository)) (and (ne $community.tag $enterprise.tag) (eq (toString $image.tag) $community.tag)) -}}
 {{- fail (printf "%s.image (repository %q, tag %q) is the community image; with edition: enterprise, clear its repository, tag and digest (see docs/enterprise.md)" (ternary "dashboard" (printf "backend.split.%s" .) (eq . "dashboard")) (toString (default "" $image.repository)) (toString (default "" $image.tag))) -}}
 {{- end -}}
-{{- /* Any other community tag pinned in the values, such as an older release: enterprise builds are tagged <version>-enterprise.<n>. A digest pins the image regardless. */ -}}
-{{- if and $tagSet (not $image.digest) (contains "-enterprise" $enterprise.tag) (not (contains "-enterprise" $tagSet)) -}}
-{{- fail (printf "backend.split.%s.image.tag %q is not an enterprise build; with edition: enterprise, use a <version>-enterprise.<n> tag, pin a digest, or clear the tag for the chart's default" . $tagSet) -}}
+{{- /* An older community release pinned in the values: enterprise releases are tagged <version>-enterprise.<n>. Only plain release tags fail, so CI, development and mirrored tags pass. A digest pins the image regardless. */ -}}
+{{- if and $tagSet (not $image.digest) (contains "-enterprise" $enterprise.tag) (regexMatch "^v?[0-9]+[.][0-9]+[.][0-9]+$" $tagSet) -}}
+{{- fail (printf "backend.split.%s.image.tag %q is a community release; with edition: enterprise, use a <version>-enterprise.<n> tag, pin a digest, or clear the tag for the chart's default" . $tagSet) -}}
 {{- end -}}
 {{- end -}}
 {{- $set := printf "%s%s" $edition (ternary "-ubi" "" (eq (include "netbird.certifiedImages" $.root) "true")) -}}

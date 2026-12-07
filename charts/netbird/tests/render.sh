@@ -269,7 +269,9 @@ fails_with "backend.split.management.image (repository \"netbirdio/management\",
 fails_with "backend.split.signal.image (repository \"\", tag \"0.84.1\") is the community image" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.image.tag=0.84.1
 fails_with "dashboard.image (repository \"netbirdio/dashboard\"" "${required[@]}" "${enterprise[@]}" --set dashboard.image.repository=netbirdio/dashboard
 # Any other community tag, such as an older release pinned in the values, fails too; a digest pins the image regardless.
-fails_with 'backend.split.management.image.tag "0.83.0" is not an enterprise build' "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.tag=0.83.0
+fails_with 'backend.split.management.image.tag "0.83.0" is a community release' "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.tag=0.83.0
+fails_with 'backend.split.signal.image.tag "v0.83.0" is a community release' "${required[@]}" "${enterprise[@]}" --set backend.split.signal.image.tag=v0.83.0
+has "management-cloud:v0.43.0-14672310097" "$(render "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.tag=v0.43.0-14672310097)"
 has "management-cloud@sha256:abc" "$(render "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.tag=0.83.0 --set backend.split.management.image.digest=sha256:abc)"
 # The dashboard tag is the same in both editions, so a leftover one is fine.
 has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$(render "${required[@]}" "${enterprise[@]}" --set dashboard.image.tag=v2.100.0 --show-only templates/dashboard/deployment.yaml)"
