@@ -185,6 +185,12 @@ enterprise:
       # How long flow events are kept, e.g. 168h. Empty keeps the enricher's default (24h).
       retentionPeriod: ""
       logLevel: info
+      # The datastore encryption key, which must match management's
+      # (backend.split.management.config.dataStoreEncryptionKey). Empty uses
+      # management's; set it here when management runs outside this release.
+      dataStoreEncryptionKey: ""
+      # References a key in a Secret in the enricher's namespace. Mutually exclusive with dataStoreEncryptionKey.
+      dataStoreEncryptionKeyRef: {}
     livenessProbe:
       initialDelaySeconds: 5
       periodSeconds: 10

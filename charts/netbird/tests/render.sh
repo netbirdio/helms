@@ -557,6 +557,14 @@ for env in NB_STORE_ENGINE_POSTGRES_DSN NB_MANAGEMENT_POSTGRES_DSN NB_TRAFFIC_EV
   grep -A4 "name: $env\$" <<<"$enricher" | grep -qF 'key: store-dsn' || { echo "FAIL: enricher $env"; exit 1; }
 done
 grep -A4 "name: NB_MANAGEMENT_STORE_KEY" <<<"$enricher" | grep -qF 'key: datastore-encryption-key' || { echo "FAIL: enricher store key"; exit 1; }
+# The enricher's key: management's by default, its own when management runs elsewhere, never missing or different.
+nomgmt=(--set backend.split.management.enabled=false --set backend.split.management.config.dataStoreEncryptionKey=)
+fails_with "enterprise.flowEnricher needs the datastore encryption key" "${required[@]}" "${flow[@]}" "${nomgmt[@]}"
+out="$(render "${required[@]}" "${flow[@]}" "${nomgmt[@]}" --set enterprise.flowEnricher.config.dataStoreEncryptionKeyRef.name=enc --set enterprise.flowEnricher.config.dataStoreEncryptionKeyRef.key=k --show-only templates/enterprise/flow-enricher/deployment.yaml)"
+grep -A4 "name: NB_MANAGEMENT_STORE_KEY" <<<"$out" | grep -qF 'name: "enc"' || { echo "FAIL: the enricher reads its own key reference"; exit 1; }
+has 'datastore-encryption-key: "own-key"' "$(render "${required[@]}" "${flow[@]}" "${nomgmt[@]}" --set enterprise.flowEnricher.config.dataStoreEncryptionKey=own-key --show-only templates/enterprise/secret.yaml)"
+fails_with "enterprise.flowEnricher.config.dataStoreEncryptionKey differs from backend.split.management.config.dataStoreEncryptionKey" "${required[@]}" "${flow[@]}" --set enterprise.flowEnricher.config.dataStoreEncryptionKey=other
+fails_with "enterprise.flowEnricher.config: set dataStoreEncryptionKey or dataStoreEncryptionKeyRef, not both" "${required[@]}" "${flow[@]}" --set enterprise.flowEnricher.config.dataStoreEncryptionKey=datastore-key --set enterprise.flowEnricher.config.dataStoreEncryptionKeyRef.name=enc --set enterprise.flowEnricher.config.dataStoreEncryptionKeyRef.key=k
 receiver="$(render "${required[@]}" "${flow[@]}" --show-only templates/enterprise/flow-receiver/deployment.yaml)"
 grep -A4 "name: NB_FLOW_AUTH_SECRET" <<<"$receiver" | grep -qF 'key: relay-auth-secret' || { echo "FAIL: receiver verifies tokens with the relay secret"; exit 1; }
 lacks "kind: PodDisruptionBudget" "$receiver"; lacks "kind: Ingress" "$receiver"

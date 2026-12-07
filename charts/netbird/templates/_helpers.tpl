@@ -467,7 +467,22 @@ or flow-enricher).
 {{- range $env := list "NB_STORE_ENGINE_POSTGRES_DSN" "NB_MANAGEMENT_POSTGRES_DSN" "NB_TRAFFIC_EVENT_POSTGRES_DSN" -}}
 {{- $entries = append $entries (merge (dict "env" $env) $storeDSN) -}}
 {{- end -}}
-{{- $entries = append $entries (dict "env" "NB_MANAGEMENT_STORE_KEY" "key" "datastore-encryption-key" "value" $config.dataStoreEncryptionKey "ref" $config.dataStoreEncryptionKeyRef "path" "backend.split.management.config.dataStoreEncryptionKeyRef") -}}
+{{- /* The enricher decrypts the store with management's key: its own when set, else management's. */ -}}
+{{- $own := default dict (default dict $values.flowEnricher).config -}}
+{{- $key := dict "value" $config.dataStoreEncryptionKey "ref" $config.dataStoreEncryptionKeyRef "path" "backend.split.management.config.dataStoreEncryptionKeyRef" -}}
+{{- if or $own.dataStoreEncryptionKey $own.dataStoreEncryptionKeyRef -}}
+{{- if and $own.dataStoreEncryptionKey $own.dataStoreEncryptionKeyRef -}}
+{{- fail "enterprise.flowEnricher.config: set dataStoreEncryptionKey or dataStoreEncryptionKeyRef, not both" -}}
+{{- end -}}
+{{- if and $own.dataStoreEncryptionKey $config.dataStoreEncryptionKey (ne (toString $own.dataStoreEncryptionKey) (toString $config.dataStoreEncryptionKey)) -}}
+{{- fail "enterprise.flowEnricher.config.dataStoreEncryptionKey differs from backend.split.management.config.dataStoreEncryptionKey: the enricher decrypts management's store and needs the same key" -}}
+{{- end -}}
+{{- $key = dict "value" $own.dataStoreEncryptionKey "ref" $own.dataStoreEncryptionKeyRef "path" "enterprise.flowEnricher.config.dataStoreEncryptionKeyRef" -}}
+{{- end -}}
+{{- if not (or $key.value $key.ref) -}}
+{{- fail "enterprise.flowEnricher needs the datastore encryption key: set backend.split.management.config.dataStoreEncryptionKey or dataStoreEncryptionKeyRef, or, when management runs outside this release, enterprise.flowEnricher.config.dataStoreEncryptionKey or dataStoreEncryptionKeyRef with the same key" -}}
+{{- end -}}
+{{- $entries = append $entries (merge (dict "env" "NB_MANAGEMENT_STORE_KEY" "key" "datastore-encryption-key") $key) -}}
 {{- end -}}
 {{- end -}}
 {{- toJson $entries -}}
