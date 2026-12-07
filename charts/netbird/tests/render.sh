@@ -268,6 +268,9 @@ fails_with "must be one of" "${required[@]}" --set edition=pro
 fails_with "backend.split.management.image (repository \"netbirdio/management\", tag \"\") is the community image" "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.repository=netbirdio/management
 fails_with "backend.split.signal.image (repository \"\", tag \"0.84.1\") is the community image" "${required[@]}" "${enterprise[@]}" --set backend.split.signal.image.tag=0.84.1
 fails_with "dashboard.image (repository \"netbirdio/dashboard\"" "${required[@]}" "${enterprise[@]}" --set dashboard.image.repository=netbirdio/dashboard
+# Any other community tag, such as an older release pinned in the values, fails too; a digest pins the image regardless.
+fails_with 'backend.split.management.image.tag "0.83.0" is not an enterprise build' "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.tag=0.83.0
+has "management-cloud@sha256:abc" "$(render "${required[@]}" "${enterprise[@]}" --set backend.split.management.image.tag=0.83.0 --set backend.split.management.image.digest=sha256:abc)"
 # The dashboard tag is the same in both editions, so a leftover one is fine.
 has 'image: "ghcr.io/netbirdio/dashboard-cloud:v2.100.0"' "$(render "${required[@]}" "${enterprise[@]}" --set dashboard.image.tag=v2.100.0 --show-only templates/dashboard/deployment.yaml)"
 # A release from before the edition key (helm upgrade --reuse-values) renders as community.
@@ -522,18 +525,32 @@ grep -qx "  name: t-netbird-signal" <<<"$out" || { echo "FAIL: signal gRPC Ingre
 out="$(render "${required[@]}" "${ingresses[@]}" --show-only templates/split/signal/ingress-http.yaml)"
 has "path: /ws-proxy/signal" "$out"; test "$(grep -c "name: t-netbird-signal-http" <<<"$out")" = 2 || { echo "FAIL: want the signal HTTP Ingress and its backend named signal-http"; exit 1; }
 # 44. Enterprise: the license key, from exactly one source, on every enterprise service; traffic flow on by default.
-flow=(--set edition=enterprise --set enterprise.licenseKey.value=license --set "enterprise.nats.urls={nats://n:4222}" "${pg[@]}")
+flow=(--set edition=enterprise --set enterprise.licenseKey.value=license --set "enterprise.nats.urls={nats://n:4222}" --set enterprise.flowReceiver.config.address=https://netbird.example.com:443 "${pg[@]}")
 fails_with "enterprise.licenseKey: set value or secretKeyRef, not both" "${required[@]}" "${flow[@]}" --set enterprise.licenseKey.secretKeyRef.name=s --set enterprise.licenseKey.secretKeyRef.key=k
 fails_with "enterprise.licenseKey.value or enterprise.licenseKey.secretKeyRef is required" "${required[@]}" "${flow[@]}" --set enterprise.licenseKey.value=
 fails_with "enterprise.licenseKey.secretKeyRef.key is required" "${required[@]}" "${flow[@]}" --set enterprise.licenseKey.value= --set enterprise.licenseKey.secretKeyRef.name=s
 fails_with "traffic flow needs NATS with JetStream" "${required[@]}" "${flow[@]}" --set "enterprise.nats.urls=null"
-fails_with "enterprise.flowEnricher needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" "${flow[@]}" --set backend.split.management.config.storeConfig.engine=sqlite
+fails_with "enterprise.flowReceiver needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" "${flow[@]}" --set backend.split.management.config.storeConfig.engine=sqlite
+fails_with "enterprise.flowEnricher needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" "${flow[@]}" --set backend.split.management.config.storeConfig.engine=sqlite --set enterprise.flowReceiver.enabled=false
+# No placeholder address: the receiver needs a real one, and an interval, or peers get no flow configuration.
+fails_with "enterprise.flowReceiver.config.address is required" "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.config.address=
+fails_with "enterprise.flowReceiver.config.interval is required" "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.config.interval=
+# A license in a component's env, as other NetBird deployments pass it, names where it belongs.
+fails_with "backend.split.management.envFromSecret sets NB_LICENSE_KEY" "${required[@]}" "${flow[@]}" --set backend.split.management.envFromSecret.NB_LICENSE_KEY=s/k
+fails_with "backend.split.signal.env sets NB_LICENSE_KEY" "${required[@]}" "${enterprise[@]}" --set enterprise.licenseKey=null --set backend.split.signal.env.NB_LICENSE_KEY=x
+# Management opens the traffic store whenever it advertises the receiver, enricher or not; with overrideConfig the DSN comes from the user.
+management="$(render "${required[@]}" "${flow[@]}" --set enterprise.flowEnricher.enabled=false --show-only templates/split/management/deployment.yaml)"
+has "name: NB_TRAFFIC_EVENT_POSTGRES_DSN" "$management"; grep -A1 "name: NB_TRAFFIC_EVENT_STORE_ENGINE" <<<"$management" | grep -qF "value: postgres" || { echo "FAIL: receiver-only management needs the traffic store"; exit 1; }
+override=(--set-string backend.split.management.overrideConfig='{}' --set backend.split.management.envFromSecret.NETBIRD_ENCRYPTION_KEY=s/k)
+fails_with "set NB_TRAFFIC_EVENT_POSTGRES_DSN in env or envFromSecret" "${required[@]}" "${flow[@]}" "${override[@]}"
+has "name: NB_TRAFFIC_EVENT_POSTGRES_DSN" "$(render "${required[@]}" "${flow[@]}" "${override[@]}" --set backend.split.management.envFromSecret.NB_TRAFFIC_EVENT_POSTGRES_DSN=s/dsn --show-only templates/split/management/deployment.yaml)"
 out="$(render "${required[@]}" "${flow[@]}")"
 has 'image: "ghcr.io/netbirdio/flow-receiver-cloud:0.84.1-enterprise.1"' "$out"; has 'image: "ghcr.io/netbirdio/flow-enricher-cloud:0.84.1-enterprise.1"' "$out"
 test "$(grep -c "name: NB_LICENSE_KEY" <<<"$out")" = 4 || { echo "FAIL: management, signal and both flow services get NB_LICENSE_KEY"; exit 1; }
 has 'license-key: "license"' "$out"; has 'relay-auth-secret: "relay-secret"' "$out"
 management="$(render "${required[@]}" "${flow[@]}" --show-only templates/split/management/deployment.yaml)"
 grep -A1 "name: NB_TRAFFIC_FLOW_ADDRESS" <<<"$management" | grep -qF 'value: "https://netbird.example.com:443"' || { echo "FAIL: management advertises the receiver"; exit 1; }
+grep -A1 "name: NB_TRAFFIC_FLOW_INTERVAL" <<<"$management" | grep -qF 'value: "60s"' || { echo "FAIL: management gives peers the flow interval"; exit 1; }
 grep -A4 "name: NB_TRAFFIC_EVENT_POSTGRES_DSN" <<<"$management" | grep -qF 'store-dsn' || { echo "FAIL: management reads flow events from the store"; exit 1; }
 enricher="$(render "${required[@]}" "${flow[@]}" --show-only templates/enterprise/flow-enricher/deployment.yaml)"
 for env in NB_STORE_ENGINE_POSTGRES_DSN NB_MANAGEMENT_POSTGRES_DSN NB_TRAFFIC_EVENT_POSTGRES_DSN; do
@@ -552,6 +569,10 @@ lacks "name: t-netbird-enterprise" "$out"; test "$(grep -c 'name: "lic"' <<<"$ou
 # The enterprise Secret goes to each namespace a component runs in.
 out="$(render "${required[@]}" "${flow[@]}" --set enterprise.flowEnricher.namespace=flows --show-only templates/enterprise/secret.yaml)"
 has "namespace: flows" "$out"; has "namespace: netbird" "$out"
+# Each namespace's copy holds only what runs there: signal alone gets the license, not the store DSN or datastore key.
+out="$(render "${required[@]}" "${flow[@]}" --set backend.split.signal.namespace=edge --show-only templates/enterprise/secret.yaml)"
+edge="$(awk 'BEGIN{RS="---"} /namespace: edge/' <<<"$out")"
+has 'license-key: "license"' "$edge"; lacks "store-dsn" "$edge"; lacks "datastore-encryption-key" "$edge"; lacks "relay-auth-secret" "$edge"
 # Opting out of flow needs neither NATS nor Postgres; the community edition renders none of it.
 out="$(render "${required[@]}" "${enterprise[@]}")"
 lacks "flow-receiver" "$out"; lacks "NB_TRAFFIC" "$out"; lacks "nats-urls" "$out"

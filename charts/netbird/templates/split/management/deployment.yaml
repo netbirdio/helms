@@ -30,11 +30,9 @@
 {{- $enterpriseEnv := include "netbird.enterprise.secretEnv" (dict "root" . "component" "management") | fromJsonArray -}}
 {{- $enterpriseInline := dict -}}
 {{- range $enterpriseEnv -}}{{- $reservedEnv = append $reservedEnv .env -}}{{- if not .ref -}}{{- $_ := set $enterpriseInline .key .value -}}{{- end -}}{{- end -}}
-{{- /* Traffic flow: peers send flows to the receiver's address; management reads the enricher's events from its own database. */ -}}
-{{- $flowAddress := and $enterprise $flow.flowReceiver .Values.enterprise.flowReceiver.config.address -}}
-{{- if $flowAddress -}}{{- $reservedEnv = append $reservedEnv "NB_TRAFFIC_FLOW_ADDRESS" -}}{{- end -}}
-{{- $flowEvents := and $enterprise $flow.flowEnricher -}}
-{{- if $flowEvents -}}{{- $reservedEnv = append $reservedEnv "NB_TRAFFIC_EVENT_STORE_ENGINE" -}}{{- end -}}
+{{- /* Traffic flow: peers send flows to the receiver at this address and interval; with the address set, management opens the traffic event store in its database at start-up. */ -}}
+{{- $flowReceiver := and $enterprise $flow.flowReceiver -}}
+{{- if $flowReceiver -}}{{- $reservedEnv = concat $reservedEnv (list "NB_TRAFFIC_FLOW_ADDRESS" "NB_TRAFFIC_FLOW_INTERVAL" "NB_TRAFFIC_EVENT_STORE_ENGINE") -}}{{- end -}}
 {{- if and $ha.enabled $values.overrideConfig -}}
 {{- fail "enterprise.highAvailability.enabled does not support backend.split.management.overrideConfig: the chart renders the HA settings with the config it generates" -}}
 {{- end -}}
@@ -44,6 +42,9 @@
 {{- range $values.envRaw -}}{{- $userEnv = append $userEnv .name -}}{{- end -}}
 {{- if and $values.overrideConfig (not (has "NETBIRD_ENCRYPTION_KEY" $userEnv)) -}}
 {{- fail "backend.split.management: with overrideConfig and edition: enterprise, set NETBIRD_ENCRYPTION_KEY in env or envFromSecret to the datastore encryption key" -}}
+{{- end -}}
+{{- if and $values.overrideConfig $flowReceiver (not (has "NB_TRAFFIC_EVENT_POSTGRES_DSN" $userEnv)) -}}
+{{- fail "backend.split.management: with overrideConfig and enterprise.flowReceiver enabled, set NB_TRAFFIC_EVENT_POSTGRES_DSN in env or envFromSecret to the PostgreSQL DSN for traffic events" -}}
 {{- end -}}
 {{- end -}}
 apiVersion: apps/v1
@@ -131,11 +132,11 @@ spec:
             - name: NB_ACTIVITY_EVENT_STORE_ENGINE
               value: {{ . }}
             {{- end }}
-            {{- if $flowAddress }}
+            {{- if $flowReceiver }}
             - name: NB_TRAFFIC_FLOW_ADDRESS
-              value: {{ $flowAddress | quote }}
-            {{- end }}
-            {{- if $flowEvents }}
+              value: {{ .Values.enterprise.flowReceiver.config.address | quote }}
+            - name: NB_TRAFFIC_FLOW_INTERVAL
+              value: {{ .Values.enterprise.flowReceiver.config.interval | quote }}
             - name: NB_TRAFFIC_EVENT_STORE_ENGINE
               value: postgres
             {{- end }}

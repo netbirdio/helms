@@ -99,9 +99,14 @@ enterprise:
     metrics:
       port: 9090
     config:
-      # The address peers send flows to, given to management as
-      # NB_TRAFFIC_FLOW_ADDRESS. Route /flow.FlowService on it to this Service.
-      address: https://netbird.example.com:443
+      # Required while the receiver is enabled: the address peers send flows
+      # to, given to management as NB_TRAFFIC_FLOW_ADDRESS, such as
+      # https://netbird.example.com:443. Route /flow.FlowService on it to this
+      # Service.
+      address: ""
+      # How often peers send flows, given to management as
+      # NB_TRAFFIC_FLOW_INTERVAL. Peers get no flow configuration without it.
+      interval: 60s
       # The JetStream stream the receiver creates and the enricher reads.
       natsStream: NETBIRD_FLOW_EVENTS
       logLevel: info
@@ -122,10 +127,14 @@ enterprise:
       port: 80
       # gRPC through Gateway API needs HTTP/2 cleartext. Set "" to omit.
       appProtocol: kubernetes.io/h2c
+      # Most ingress controllers ignore appProtocol. Traefik needs:
+      #   traefik.ingress.kubernetes.io/service.serversscheme: h2c
       annotations: {}
     ingress:
       enabled: false
       className: ""
+      # ingress-nginx needs:
+      #   nginx.ingress.kubernetes.io/backend-protocol: GRPC
       annotations: {}
       hosts:
         - host: netbird.example.com

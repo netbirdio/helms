@@ -102,6 +102,10 @@ for a tag it does not have. */ -}}
 {{- if or (and (ne $community.repository $enterprise.repository) (eq (toString $image.repository) $community.repository)) (and (ne $community.tag $enterprise.tag) (eq (toString $image.tag) $community.tag)) -}}
 {{- fail (printf "%s.image (repository %q, tag %q) is the community image; with edition: enterprise, clear its repository, tag and digest (see docs/enterprise.md)" (ternary "dashboard" (printf "backend.split.%s" .) (eq . "dashboard")) (toString (default "" $image.repository)) (toString (default "" $image.tag))) -}}
 {{- end -}}
+{{- /* Any other community tag pinned in the values, such as an older release: enterprise builds are tagged <version>-enterprise.<n>. A digest pins the image regardless. */ -}}
+{{- if and $tagSet (not $image.digest) (contains "-enterprise" $enterprise.tag) (not (contains "-enterprise" $tagSet)) -}}
+{{- fail (printf "backend.split.%s.image.tag %q is not an enterprise build; with edition: enterprise, use a <version>-enterprise.<n> tag, pin a digest, or clear the tag for the chart's default" . $tagSet) -}}
+{{- end -}}
 {{- end -}}
 {{- $set := printf "%s%s" $edition (ternary "-ubi" "" (eq (include "netbird.certifiedImages" $.root) "true")) -}}
 {{- $default := index $editions $set . -}}
@@ -398,6 +402,18 @@ or flow-enricher).
 {{- $entries := list -}}
 {{- if eq (include "netbird.edition" .root) "enterprise" -}}
 {{- $e := include "netbird.enterprise" .root | fromJson -}}
+{{- /* Other NetBird deployments pass the license through env; name its place here instead of a generic error. */ -}}
+{{- $values := default dict .root.Values.enterprise -}}
+{{- $sources := dict "backend.split.management" .root.Values.backend.split.management "backend.split.signal" .root.Values.backend.split.signal "enterprise.flowReceiver" $values.flowReceiver "enterprise.flowEnricher" $values.flowEnricher -}}
+{{- range $path := keys $sources | sortAlpha -}}
+{{- $v := default dict (index $sources $path) -}}
+{{- $raw := list -}}{{- range (default list $v.envRaw) -}}{{- $raw = append $raw .name -}}{{- end -}}
+{{- range $field, $names := dict "env" (keys (default dict $v.env)) "envFromSecret" (keys (default dict $v.envFromSecret)) "envRaw" $raw -}}
+{{- if has "NB_LICENSE_KEY" $names -}}
+{{- fail (printf "%s.%s sets NB_LICENSE_KEY: the chart sets it on every enterprise service from enterprise.licenseKey; remove it there and set enterprise.licenseKey.value or enterprise.licenseKey.secretKeyRef" $path $field) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- $license := $e.licenseKey -}}
 {{- if and $license.value $license.secretKeyRef -}}
 {{- fail "enterprise.licenseKey: set value or secretKeyRef, not both" -}}
@@ -411,10 +427,24 @@ or flow-enricher).
 {{- if $needsNats -}}
 {{- include "netbird.requireSecret" (dict "value" $e.nats.urls "ref" $e.nats.urlsRef "path" "enterprise.nats.urls" "hint" (ternary "traffic flow needs NATS with JetStream; set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without it" "high availability shares state through NATS" (has .component (list "flow-receiver" "flow-enricher")))) -}}
 {{- end -}}
+{{- if $e.flowReceiver -}}
+{{- $receiver := default dict $values.flowReceiver.config -}}
+{{- if not $receiver.address -}}
+{{- fail "enterprise.flowReceiver.config.address is required: the address peers send flows to, such as https://netbird.example.com:443; set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without traffic flow" -}}
+{{- end -}}
+{{- if not $receiver.interval -}}
+{{- fail "enterprise.flowReceiver.config.interval is required: peers get no flow configuration without it" -}}
+{{- end -}}
+{{- end -}}
 {{- $config := .root.Values.backend.split.management.config -}}
 {{- $store := default dict $config.storeConfig -}}
+{{- $flowNeedsPostgres := "traffic flow stores its events in the management database; set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without it" -}}
 {{- $storeDSN := dict "key" "store-dsn" "value" $store.dsn "ref" $store.dsnRef "path" "backend.split.management.config.storeConfig.dsnRef" -}}
 {{- if eq .component "management" -}}
+{{- /* Management opens the traffic event store at start-up once it advertises the receiver. */ -}}
+{{- if and $e.flowReceiver (not .root.Values.backend.split.management.overrideConfig) (ne (toString $store.engine) "postgres") -}}
+{{- fail (printf "enterprise.flowReceiver needs backend.split.management.config.storeConfig.engine: postgres: %s" $flowNeedsPostgres) -}}
+{{- end -}}
 {{- if $e.ha.enabled -}}
 {{- include "netbird.requireSecret" (dict "value" $e.ha.redis.url "ref" $e.ha.redis.urlRef "path" "enterprise.highAvailability.redis.url") -}}
 {{- $entries = append $entries (dict "env" "NB_CACHE_REDIS_ADDRESS" "key" "redis-url" "value" $e.ha.redis.url "ref" $e.ha.redis.urlRef "path" "enterprise.highAvailability.redis.urlRef") -}}
@@ -431,7 +461,7 @@ or flow-enricher).
 {{- else if eq .component "flow-enricher" -}}
 {{- $entries = append $entries (merge (dict "env" "NB_FLOW_NATS_ENDPOINTS") $nats) -}}
 {{- if ne (toString $store.engine) "postgres" -}}
-{{- fail "enterprise.flowEnricher needs backend.split.management.config.storeConfig.engine: postgres: flow events are stored in the management database; set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without traffic flow" -}}
+{{- fail (printf "enterprise.flowEnricher needs backend.split.management.config.storeConfig.engine: postgres: %s" $flowNeedsPostgres) -}}
 {{- end -}}
 {{- include "netbird.requireSecret" (dict "value" $store.dsn "ref" $store.dsnRef "path" "backend.split.management.config.storeConfig.dsn") -}}
 {{- range $env := list "NB_STORE_ENGINE_POSTGRES_DSN" "NB_MANAGEMENT_POSTGRES_DSN" "NB_TRAFFIC_EVENT_POSTGRES_DSN" -}}

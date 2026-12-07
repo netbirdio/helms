@@ -122,7 +122,7 @@ chart-managed credentials Secret under key, with data (default value).
 {{- $entries = append $entries (merge (dict "env" "NETBIRD_CLOUD_POSTGRES_DSN") $storeDSN) -}}
 {{- end -}}
 {{- end -}}
-{{- if and (eq (include "netbird.edition" .) "enterprise") (include "netbird.enterprise" . | fromJson).flowEnricher -}}
+{{- if and (eq (include "netbird.edition" .) "enterprise") (include "netbird.enterprise" . | fromJson).flowReceiver -}}
 {{- $entries = append $entries (merge (dict "env" "NB_TRAFFIC_EVENT_POSTGRES_DSN") $storeDSN) -}}
 {{- end -}}
 {{- if eq (include "netbird.management.activityEventEngine" .) "postgres" -}}

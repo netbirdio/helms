@@ -102,7 +102,27 @@ Management's gRPC and HTTP and signal's gRPC go through your ingress or load bal
 
 ## Turn HA on for a running release
 
-HA keeps nothing on the management volume, so move what is on it to PostgreSQL first, with [Migrate from SQLite to PostgreSQL](https://docs.netbird.io/selfhosted/maintenance/scaling/migrate-sqlite-to-postgresql): the store (`store.db`), the activity events (`events.db`) and the embedded IdP (`idp.db`). Activity events not migrated start fresh. Back up as for [the switch to enterprise](enterprise.md#before-you-start), then upgrade with `examples/ha`, which turns `persistence` off.
+HA keeps nothing on the management volume, so everything there moves to PostgreSQL first. Back up as for [the switch to enterprise](enterprise.md#before-you-start), then:
+
+1. **Relay addresses.** Create the DNS records and certificates for the per-pod relay hostnames in `exposedAddressTemplate`. Management advertises them as soon as it restarts, and relayed peers cannot connect until they resolve.
+
+2. **Migrate every SQLite file** with [Migrate from SQLite to PostgreSQL](https://docs.netbird.io/selfhosted/maintenance/scaling/migrate-sqlite-to-postgresql). The enterprise edition keeps more files than the guide lists:
+
+   | File | Goes to | Read from PostgreSQL |
+   |------|---------|----------------------|
+   | `store.db` | the store database | once `storeConfig.engine` is `postgres` |
+   | `integrations.db` (SCIM, EDR and other integrations) | the store database | once `storeConfig.engine` is `postgres` |
+   | `access_logs.db` | the store database | once `storeConfig.engine` is `postgres` |
+   | `events.db` (activity) | the store database | with HA, or `activityEventStore.engine: postgres` |
+   | `idp.db` (embedded IdP) | the IdP database | once `embeddedIdp.storage.type` is `postgres` |
+
+   Compare the row count of every table after the copy. A tool such as pgloader can fail a table and still exit 0; on `integrations.db` it rejects the `falcon_edrs` booleans (`22P02 invalid input syntax for type numeric: "true"`) unless the boolean columns are cast explicitly.
+
+3. **Activity events.** If you move the store to PostgreSQL before turning HA on, set `backend.split.management.activityEventStore.engine: postgres` in the same upgrade. Without it, activity stays in `events.db` until HA switches it, and events written in between are not in the PostgreSQL copy.
+
+4. **Turn HA on with one replica** of management on a freshly migrated database: two replicas starting together both create the missing schema, and one crashes once (`already exists`, `SQLSTATE 42710`) before recovering. Layer `examples/ha` and set `backend.split.management.replicaCount: 1`, wait for it to be ready, then upgrade again with the example's replica count.
+
+5. **To go back**, run `helm upgrade` with the pre-HA values, not `helm rollback`. The management volume claim stays on the cluster (`helm.sh/resource-policy: keep`) while HA runs without it, and `helm rollback` fails on it: Helm 3 stops at the claim, and Helm 4 fails partway with the release back on one replica.
 
 ## Test
 

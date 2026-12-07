@@ -13,7 +13,7 @@
 
 Management, signal and both flow services also get `NB_LICENSE_KEY` from `enterprise.licenseKey`.
 
-The enterprise edition runs single instance by default: one replica of management and of signal. The chart fails to render with `replicaCount` above 1 on either, unless [high availability](ha.md) is on (`enterprise.highAvailability.enabled`), which shares their state through PostgreSQL, Redis and NATS you host. High availability is optional; traffic flow and the license work without it. With a PostgreSQL store, the enterprise integrations store uses the same database (`NETBIRD_CLOUD_POSTGRES_DSN`); with SQLite it stays in management's data directory. To give it a database of its own, set `NETBIRD_CLOUD_POSTGRES_DSN` in `env`, `envRaw` or `envFromSecret`, and the chart leaves it to you. Releases from the 2.0.0 release candidates before this setting kept the integrations store in SQLite even on PostgreSQL; upgrading points it at the main database without moving what SQLite holds, so migrate it first if it holds integrations you need.
+The enterprise edition runs single instance by default: one replica of management and of signal. The chart fails to render with `replicaCount` above 1 on either, unless [high availability](ha.md) is on (`enterprise.highAvailability.enabled`), which shares their state through PostgreSQL, Redis and NATS you host. High availability is optional; traffic flow and the license work without it. With a PostgreSQL store, the enterprise integrations store uses the same database (`NETBIRD_CLOUD_POSTGRES_DSN`); with SQLite it stays in management's data directory. To give it a database of its own, set `NETBIRD_CLOUD_POSTGRES_DSN` in `env`, `envRaw` or `envFromSecret`, and the chart leaves it to you.
 
 Every other value works as in the community edition, so the [installation](installation.md) and [configuration](configuration.md) guides apply as written.
 
@@ -38,12 +38,13 @@ enterprise:
   flowReceiver:
     enabled: true          # a component like the others: replicaCount, image, resources, ingress...
     config:
-      address: https://netbird.example.com:443
+      address: ""          # required while enabled, such as https://netbird.example.com:443
+      interval: 60s
   flowEnricher:
     enabled: true
 ```
 
-Inline values (`licenseKey.value`, `nats.urls`, `highAvailability.redis.url`) go into the `<fullname>-enterprise` Secret, rendered in every namespace an enterprise component runs in. The flow services read the credentials they share with management from it too: the store DSN, the datastore key and the relay secret, when those are inline. A `*Ref` Secret must exist in each of those namespaces.
+Inline values (`licenseKey.value`, `nats.urls`, `highAvailability.redis.url`) go into the `<fullname>-enterprise` Secret, rendered in every namespace an enterprise component runs in. The flow services read the credentials they share with management from it too: the store DSN, the datastore key and the relay secret, when those are inline. Each namespace's copy holds only the keys of the components that run there, so a signal namespace of its own gets the license and the NATS URLs, never the store DSN or the datastore key. A `*Ref` Secret must exist in each namespace whose components read it.
 
 ## Install
 
@@ -82,7 +83,7 @@ Then install with the guide's command:
 helm upgrade --install netbird charts/netbird --namespace netbird --create-namespace --values values-production.yaml --wait
 ```
 
-An `image.repository` or `image.tag` you set wins over the edition's default, for example to pull from a mirror. Leave both empty to follow the edition. A community repository or tag (`netbirdio/management`, `0.84.1`) fails the render, since it would keep the community build or ask the enterprise repository for a tag it does not have.
+An `image.repository` or `image.tag` you set wins over the edition's default, for example to pull from a mirror. Leave both empty to follow the edition. A community repository or tag (`netbirdio/management`, `0.84.1`) fails the render, since it would keep the community build or ask the enterprise repository for a tag it does not have. So does any management or signal tag without `-enterprise`, such as an older release left pinned in the values; an `image.digest` pins the image regardless of its tag.
 
 `global.imageRegistry` is prefixed to the full repository, so a mirror serves the enterprise images under `<registry>/ghcr.io/netbirdio/` and the community ones under `<registry>/netbirdio/`. That matches a pull-through cache per upstream registry. To use one flat layout instead, set each component's `image.repository`.
 
@@ -102,7 +103,7 @@ backend:
 
 ## License
 
-`enterprise.licenseKey` is required: set `value`, or `secretKeyRef` to a key in a Secret you manage. The render fails when neither is set, or both. The chart passes it as `NB_LICENSE_KEY` to management, signal and both flow services, and the variable is reserved, so an `NB_LICENSE_KEY` in `env` or `envFromSecret` fails the render; move it to `enterprise.licenseKey`.
+`enterprise.licenseKey` is required: set `value`, or `secretKeyRef` to a key in a Secret you manage. The render fails when neither is set, or both. The chart passes it as `NB_LICENSE_KEY` to management, signal and both flow services, and the variable is reserved: an `NB_LICENSE_KEY` in any component's `env`, `envRaw` or `envFromSecret` fails the render, naming where it is set. Move it to `enterprise.licenseKey`.
 
 Every service validates the key against `https://license.netbird.io` and needs egress to it; `NETBIRD_LICENSE_SERVER_BASE_URL` in each service's `env` overrides the address. Until the key validates, management keeps the paid modules off, signal relays no messages between [HA](ha.md) replicas, and the flow services reject and skip events.
 
@@ -113,12 +114,32 @@ Peers report their connections to the flow receiver, which queues the events in 
 | Needs | Why |
 |-------|-----|
 | NATS with JetStream (`nats-server --jetstream`), in `enterprise.nats` | The receiver creates the `NETBIRD_FLOW_EVENTS` stream (`flowReceiver.config.natsStream`) and the enricher consumes it. One cluster serves this and high availability. |
-| `storeConfig.engine: postgres` | The enricher reads and writes the management database. |
-| A route from `flowReceiver.config.address` to the receiver's Service | Management gives peers this address (`NB_TRAFFIC_FLOW_ADDRESS`). Route the gRPC path `/flow.FlowService` on it, like signal's: `flowReceiver.ingress` does it with an Ingress. |
+| `storeConfig.engine: postgres` | The enricher reads and writes the management database, and management opens its traffic event store there at start-up whenever it advertises the receiver. With `overrideConfig`, set `NB_TRAFFIC_EVENT_POSTGRES_DSN` in management's `env` or `envFromSecret`; the render fails without it. |
+| `flowReceiver.config.address`, routed to the receiver's Service | Required. Management gives peers this address (`NB_TRAFFIC_FLOW_ADDRESS`) and `flowReceiver.config.interval` (`NB_TRAFFIC_FLOW_INTERVAL`, default `60s`); without an interval peers get no flow configuration. Route the gRPC path `/flow.FlowService` on it, like signal's: `flowReceiver.ingress` does it with an Ingress. |
 
 The receiver checks peers' tokens with the relay secret (`backend.split.relay.config.authSecret` or `authSecretRef`), which management signs them with.
 
 Both services scale on their own with `replicaCount`, without high availability: receivers share no state, and enricher replicas share one JetStream consumer, so each event is stored once. With more than one replica they get the same spread and disruption budget defaults as management ([Spread and disruption budgets](ha.md#spread-and-disruption-budgets)). `flowEnricher.config.retentionPeriod` sets how long events are kept (the enricher's default is 24h).
+
+The receiver creates the stream with one replica (JetStream R1), on whichever NATS server takes it. NATS clustered for high availability keeps serving, but events still queued on that server are lost if it goes down before the enricher reads them.
+
+### Ingress for the receiver
+
+The receiver speaks gRPC over HTTP/2 cleartext. Its Service sets `appProtocol: kubernetes.io/h2c`, which Gateway API implementations read, but most ingress controllers ignore it and call the receiver over HTTP/1.1: peers then log `flow receiver sent no headers`, and the controller answers 500. Tell the controller explicitly:
+
+```yaml
+enterprise:
+  flowReceiver:
+    # Traefik: on the Service.
+    service:
+      annotations:
+        traefik.ingress.kubernetes.io/service.serversscheme: h2c
+    # ingress-nginx: on the Ingress.
+    ingress:
+      enabled: true
+      annotations:
+        nginx.ingress.kubernetes.io/backend-protocol: GRPC
+```
 
 ## Switch a community release to enterprise
 
