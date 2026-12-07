@@ -787,7 +787,7 @@ backend:
 
       config:
         exposedAddress: rels://netbird.example.com:443/relay
-        # Per-pod mode, e.g. rels://relay-%d.netbird.example.com:443/relay; see docs/configuration.md.
+        # Per-pod mode, e.g. rels://relay-%d.netbird.example.com:443; see docs/configuration.md.
         exposedAddressTemplate: ""
         # Required: set this value or authSecretRef.
         authSecret: ""
@@ -843,7 +843,8 @@ backend:
         annotations: {}
         externalIPs: []
         # Also expose QUIC on UDP at the same port. The relay serves QUIC only
-        # with its own TLS: config.tls or config.letsencrypt.
+        # with its own TLS: config.tls or config.letsencrypt. Peers reach it
+        # only at an address without a path, such as rels://relay.example.com:443.
         quic: false
         # Also expose config.stun.ports (UDP), so one LoadBalancer serves the
         # relay and STUN. Needs config.stun.enabled; stunService must stay

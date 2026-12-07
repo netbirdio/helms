@@ -130,6 +130,12 @@ spec:
             {{- if not (or (and $values.config.tls.certFile $values.config.tls.keyFile) $values.config.letsencrypt.domains (contains "--tls-cert-file" $tlsArgs) (contains "--letsencrypt-domains" $tlsArgs)) }}
             {{- fail "backend.split.relay.service.quic needs relay TLS: set config.tls.certFile and keyFile, or config.letsencrypt.domains" }}
             {{- end }}
+            {{- /* The client's QUIC dialer reads everything after rels:// as host and port, so a path makes it fail and fall back to WebSocket, which always uses /relay. */}}
+            {{- $field := ternary "exposedAddressTemplate" "exposedAddress" (eq $perPod "true") }}
+            {{- $address := toString (index $values.config $field) }}
+            {{- if (urlParse (replace "%d" "0" $address)).path }}
+            {{- fail (printf "backend.split.relay.config.%s %q has a path, which turns QUIC off: clients dial QUIC at the host and port only, and WebSocket at /relay whatever the path; remove the path" $field $address) }}
+            {{- end }}
             - name: quic
               containerPort: {{ $values.container.port }}
               protocol: UDP
