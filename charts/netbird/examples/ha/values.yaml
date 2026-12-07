@@ -43,4 +43,4 @@ backend:
     relay:
       replicaCount: 2
       config:
-        exposedAddressTemplate: rels://relay-%d.netbird.example.com:443/relay
+        exposedAddressTemplate: rels://relay-%d.netbird.example.com:443

@@ -103,7 +103,7 @@ backend:
       # One Route per relay pod; see "Relay per-pod mode" in docs/configuration.md.
       replicaCount: 3
       config:
-        exposedAddressTemplate: rels://netbird-relay-%d.apps.example.com:443/relay
+        exposedAddressTemplate: rels://netbird-relay-%d.apps.example.com:443
         authSecretRef:
           name: netbird-credentials
           key: relay-auth-secret

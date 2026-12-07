@@ -322,7 +322,7 @@ backend:
           readOnly: true
 ```
 
-That Service exposes TCP 443, UDP 443 and UDP 3478, and nothing else: metrics have a Service of their own (see [Metrics](#metrics)). `service.stun` fails the render without `config.stun.enabled`, and together with `stunService.enabled`, which would expose STUN twice. `quic` fails the render without `config.tls` or `config.letsencrypt`, because the relay starts no QUIC listener without TLS. A Service that mixes TCP and UDP needs Kubernetes 1.26 or later and a load balancer that supports it. In per-pod mode each pod's Service gets the same ports.
+That Service exposes TCP 443, UDP 443 and UDP 3478, and nothing else: metrics have a Service of their own (see [Metrics](#metrics)). `service.stun` fails the render without `config.stun.enabled`, and together with `stunService.enabled`, which would expose STUN twice. `quic` fails the render without `config.tls` or `config.letsencrypt`, because the relay starts no QUIC listener without TLS, and with an address that has a path, such as `rels://relay.netbird.example.com:443/relay`: the client reads everything after `rels://` as the host and port when it dials QUIC, so it fails and falls back to WebSocket. WebSocket always connects to `/relay`, whatever path the address has. A Service that mixes TCP and UDP needs Kubernetes 1.26 or later and a load balancer that supports it. In per-pod mode each pod's Service gets the same ports.
 
 `service.loadBalancerClass` (and `stunService.loadBalancerClass`) names the load balancer implementation, for a controller that only serves Services of its own class; it needs `type: LoadBalancer`.
 
@@ -399,7 +399,7 @@ backend:
     relay:
       replicaCount: 3
       config:
-        exposedAddressTemplate: rels://relay-%d.netbird.example.com:443/relay
+        exposedAddressTemplate: rels://relay-%d.netbird.example.com:443
       ingress:
         enabled: true
         className: nginx
@@ -427,6 +427,6 @@ Management advertises every pod's address: `backend.split.management.config.rela
 
 Without `topologySpreadConstraints`, relay pods spread softly (`ScheduleAnyway`) over zones and nodes, so a node drain takes down one relay at a time. Setting `topologySpreadConstraints` replaces those defaults, in per-pod mode and otherwise. Management and signal get the same defaults with more than one replica; see [High availability](ha.md#spread-and-disruption-budgets).
 
-`%d` must be in the hostname. Clients connect to `wss://<host>/relay` whatever path the address carries, and every pod serves the same port, so `rels://netbird.example.com:443/relay-%d` or `rels://netbird.example.com:44%d/relay` would send every peer to any pod; the render rejects both. For the same reason, `service.externalIPs` is rejected with more than one per-pod relay: every per-pod Service would claim the same IP and port.
+`%d` must be in the hostname. Clients connect to `wss://<host>/relay` whatever path the address carries, and every pod serves the same port, so `rels://netbird.example.com:443/relay-%d` or `rels://netbird.example.com:44%d` would send every peer to any pod; the render rejects both. Leave the path out: with `service.quic`, an address with a path fails the render (see [One load balancer for the relay](#one-load-balancer-for-the-relay)). For the same reason, `service.externalIPs` is rejected with more than one per-pod relay: every per-pod Service would claim the same IP and port.
 
 Each address needs a DNS name and a TLS certificate that cover it, for example a wildcard such as `*.netbird.example.com`. Switching an existing release to per-pod mode replaces the relay Deployment with the StatefulSet, so relayed connections drop once while clients reconnect to the new addresses. The STUN Service still selects every relay pod, because STUN holds no per-peer state.
