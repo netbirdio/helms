@@ -530,11 +530,17 @@ fails_with "enterprise.licenseKey: set value or secretKeyRef, not both" "${requi
 fails_with "enterprise.licenseKey.value or enterprise.licenseKey.secretKeyRef is required" "${required[@]}" "${flow[@]}" --set enterprise.licenseKey.value=
 fails_with "enterprise.licenseKey.secretKeyRef.key is required" "${required[@]}" "${flow[@]}" --set enterprise.licenseKey.value= --set enterprise.licenseKey.secretKeyRef.name=s
 fails_with "traffic flow needs NATS with JetStream" "${required[@]}" "${flow[@]}" --set "enterprise.nats.urls=null"
-fails_with "enterprise.flowReceiver needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" "${flow[@]}" --set backend.split.management.config.storeConfig.engine=sqlite
-fails_with "enterprise.flowEnricher needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" "${flow[@]}" --set backend.split.management.config.storeConfig.engine=sqlite --set enterprise.flowReceiver.enabled=false
+fails_with "enterprise.flowReceiver.config.address needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" "${flow[@]}" --set backend.split.management.config.storeConfig.engine=sqlite
+fails_with "enterprise.flowEnricher needs backend.split.management.config.storeConfig.engine: postgres" "${required[@]}" "${flow[@]}" --set backend.split.management.config.storeConfig.engine=sqlite --set enterprise.flowReceiver.enabled=false --set enterprise.flowReceiver.config.address=
 # No placeholder address: the receiver needs a real one, and an interval, or peers get no flow configuration.
 fails_with "enterprise.flowReceiver.config.address is required" "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.config.address=
-fails_with "enterprise.flowReceiver.config.interval is required" "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.config.interval=
+fails_with 'enterprise.flowReceiver.config.interval "" is not a duration' "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.config.interval=
+fails_with 'enterprise.flowReceiver.config.interval "60" is not a duration' "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.config.interval=60
+has 'value: "1m30s"' "$(render "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.config.interval=1m30s --show-only templates/split/management/deployment.yaml)"
+# Receivers in another cluster: management still advertises the address, and needs the traffic store, with no receiver here.
+management="$(render "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.enabled=false --show-only templates/split/management/deployment.yaml)"
+for env in NB_TRAFFIC_FLOW_ADDRESS NB_TRAFFIC_FLOW_INTERVAL NB_TRAFFIC_EVENT_STORE_ENGINE NB_TRAFFIC_EVENT_POSTGRES_DSN; do has "name: $env" "$management"; done
+lacks "flow-receiver" "$(render "${required[@]}" "${flow[@]}" --set enterprise.flowReceiver.enabled=false)"
 # A license in a component's env, as other NetBird deployments pass it, names where it belongs.
 fails_with "backend.split.management.envFromSecret sets NB_LICENSE_KEY" "${required[@]}" "${flow[@]}" --set backend.split.management.envFromSecret.NB_LICENSE_KEY=s/k
 fails_with "backend.split.signal.env sets NB_LICENSE_KEY" "${required[@]}" "${enterprise[@]}" --set enterprise.licenseKey=null --set backend.split.signal.env.NB_LICENSE_KEY=x

@@ -102,7 +102,8 @@ enterprise:
       # Required while the receiver is enabled: the address peers send flows
       # to, given to management as NB_TRAFFIC_FLOW_ADDRESS, such as
       # https://netbird.example.com:443. Route /flow.FlowService on it to this
-      # Service.
+      # Service. With the receiver disabled, set it to a receiver running
+      # elsewhere, and management still advertises it.
       address: ""
       # How often peers send flows, given to management as
       # NB_TRAFFIC_FLOW_INTERVAL. Peers get no flow configuration without it.

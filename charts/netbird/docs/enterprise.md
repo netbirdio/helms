@@ -115,13 +115,23 @@ Peers report their connections to the flow receiver, which queues the events in 
 |-------|-----|
 | NATS with JetStream (`nats-server --jetstream`), in `enterprise.nats` | The receiver creates the `NETBIRD_FLOW_EVENTS` stream (`flowReceiver.config.natsStream`) and the enricher consumes it. One cluster serves this and high availability. |
 | `storeConfig.engine: postgres` | The enricher reads and writes the management database, and management opens its traffic event store there at start-up whenever it advertises the receiver. With `overrideConfig`, set `NB_TRAFFIC_EVENT_POSTGRES_DSN` in management's `env` or `envFromSecret`; the render fails without it. |
-| `flowReceiver.config.address`, routed to the receiver's Service | Required. Management gives peers this address (`NB_TRAFFIC_FLOW_ADDRESS`) and `flowReceiver.config.interval` (`NB_TRAFFIC_FLOW_INTERVAL`, default `60s`); without an interval peers get no flow configuration. Route the gRPC path `/flow.FlowService` on it, like signal's: `flowReceiver.ingress` does it with an Ingress. |
+| `flowReceiver.config.address`, routed to the receiver's Service | Required while the receiver is enabled. Management gives peers this address (`NB_TRAFFIC_FLOW_ADDRESS`) and `flowReceiver.config.interval` (`NB_TRAFFIC_FLOW_INTERVAL`, default `60s`); without an interval peers get no flow configuration. Route the gRPC path `/flow.FlowService` on it, like signal's: `flowReceiver.ingress` does it with an Ingress. |
 
 The receiver checks peers' tokens with the relay secret (`backend.split.relay.config.authSecret` or `authSecretRef`), which management signs them with. The enricher decrypts the management store with the datastore encryption key, so it uses management's (`backend.split.management.config.dataStoreEncryptionKey` or its `Ref`). When management runs outside this release, set the same key in `enterprise.flowEnricher.config.dataStoreEncryptionKey` or `dataStoreEncryptionKeyRef`; the render fails without one, and when both inline keys are set and differ.
 
 Both services scale on their own with `replicaCount`, without high availability: receivers share no state, and enricher replicas share one JetStream consumer, so each event is stored once. With more than one replica they get the same spread and disruption budget defaults as management ([Spread and disruption budgets](ha.md#spread-and-disruption-budgets)). `flowEnricher.config.retentionPeriod` sets how long events are kept (the enricher's default is 24h).
 
 The receiver creates the stream with one replica (JetStream R1), on whichever NATS server takes it. NATS clustered for high availability keeps serving, but events still queued on that server are lost if it goes down before the enricher reads them.
+
+### Receivers and enrichers in different clusters
+
+The receiver and the enricher only share the NATS stream, so they can run in different releases or clusters. Management only needs the receiver's public address, so it can run without either one:
+
+- **Management** advertises `flowReceiver.config.address` and `config.interval` whenever the address is set, even with `flowReceiver.enabled: false` in its release, and then needs the PostgreSQL store for traffic events.
+- **Receivers** need the same NATS cluster and stream name (`config.natsStream`) as the enrichers, and the same relay secret as management, which signs the peers' tokens with it.
+- **Enrichers** need the same NATS cluster and stream name, management's store DSN, and management's datastore key (`flowEnricher.config.dataStoreEncryptionKey` when management is not in their release).
+
+Run at least one enricher somewhere: with receivers only, flow events build up in NATS and never reach the dashboard. An enricher that starts before any receiver has created the stream restarts until one does.
 
 ### Ingress for the receiver
 

@@ -45,6 +45,8 @@ When `embeddedIdp.enabled` is `false`, the chart omits the `embeddedIdp` block f
 
 Each component has `enabled` (default `true`) and `namespace` (default: `global.namespace`, then the release namespace): `dashboard`, `backend.split.management`, `backend.split.signal` and `backend.split.relay`. A disabled component renders no objects, and its required values are not checked. Management still needs `backend.split.relay.config.authSecret` or `authSecretRef`, because it issues relay credentials.
 
+We recommend running every component from one release in one cluster. You can also run components in different releases or clusters: disable the ones a release does not run, and set the addresses and shared credentials that connect them, such as the relay addresses management advertises, the relay secret, and on the enterprise edition the [flow receiver's address](enterprise.md#receivers-and-enrichers-in-different-clusters). When everything runs from one release in one cluster, the chart does that wiring for you: Service names, shared Secrets, and the addresses one component gives another.
+
 Do not change the management namespace of an existing persistent installation without moving its data. The chart creates a new, empty claim in the new namespace, and management starts with an empty datastore; the old claim is kept but not used. Copy the data first, or point `persistence.existingClaim` at a claim in the new namespace that holds it.
 
 For example, a relay-only release in its own namespace:

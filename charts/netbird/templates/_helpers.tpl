@@ -387,6 +387,7 @@ traffic flow off. Context: root.
   "nats" (dict "urls" (join "," (default list $nats.urls)) "urlsRef" (default dict $nats.urlsRef))
   "ha" (dict "enabled" (eq (toString $ha.enabled) "true") "redis" (dict "url" (default "" $redis.url) "urlRef" (default dict $redis.urlRef)))
   "flowReceiver" (eq (toString (default dict $enterprise.flowReceiver).enabled) "true")
+  "flow" (dict "address" (toString (default "" (default dict (default dict $enterprise.flowReceiver).config).address)) "interval" (toString (default "" (default dict (default dict $enterprise.flowReceiver).config).interval)))
   "flowEnricher" (eq (toString (default dict $enterprise.flowEnricher).enabled) "true")
 ) -}}
 {{- end -}}
@@ -427,23 +428,21 @@ or flow-enricher).
 {{- if $needsNats -}}
 {{- include "netbird.requireSecret" (dict "value" $e.nats.urls "ref" $e.nats.urlsRef "path" "enterprise.nats.urls" "hint" (ternary "traffic flow needs NATS with JetStream; set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without it" "high availability shares state through NATS" (has .component (list "flow-receiver" "flow-enricher")))) -}}
 {{- end -}}
-{{- if $e.flowReceiver -}}
-{{- $receiver := default dict $values.flowReceiver.config -}}
-{{- if not $receiver.address -}}
+{{- if and $e.flowReceiver (not $e.flow.address) -}}
 {{- fail "enterprise.flowReceiver.config.address is required: the address peers send flows to, such as https://netbird.example.com:443; set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without traffic flow" -}}
 {{- end -}}
-{{- if not $receiver.interval -}}
-{{- fail "enterprise.flowReceiver.config.interval is required: peers get no flow configuration without it" -}}
-{{- end -}}
+{{- /* Management hands peers the address and interval, wherever the receiver runs. */ -}}
+{{- if and $e.flow.address (not (regexMatch "^([0-9]+([.][0-9]+)?(ns|us|µs|ms|s|m|h))+$" $e.flow.interval)) -}}
+{{- fail (printf "enterprise.flowReceiver.config.interval %q is not a duration such as 60s or 1m: peers get no flow configuration without one" $e.flow.interval) -}}
 {{- end -}}
 {{- $config := .root.Values.backend.split.management.config -}}
 {{- $store := default dict $config.storeConfig -}}
 {{- $flowNeedsPostgres := "traffic flow stores its events in the management database; set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without it" -}}
 {{- $storeDSN := dict "key" "store-dsn" "value" $store.dsn "ref" $store.dsnRef "path" "backend.split.management.config.storeConfig.dsnRef" -}}
 {{- if eq .component "management" -}}
-{{- /* Management opens the traffic event store at start-up once it advertises the receiver. */ -}}
-{{- if and $e.flowReceiver (not .root.Values.backend.split.management.overrideConfig) (ne (toString $store.engine) "postgres") -}}
-{{- fail (printf "enterprise.flowReceiver needs backend.split.management.config.storeConfig.engine: postgres: %s" $flowNeedsPostgres) -}}
+{{- /* Management opens the traffic event store at start-up once it advertises a receiver. */ -}}
+{{- if and $e.flow.address (not .root.Values.backend.split.management.overrideConfig) (ne (toString $store.engine) "postgres") -}}
+{{- fail "enterprise.flowReceiver.config.address needs backend.split.management.config.storeConfig.engine: postgres: management stores traffic events in its database once it advertises a receiver; clear the address and set enterprise.flowReceiver.enabled and enterprise.flowEnricher.enabled to false to run without traffic flow" -}}
 {{- end -}}
 {{- if $e.ha.enabled -}}
 {{- include "netbird.requireSecret" (dict "value" $e.ha.redis.url "ref" $e.ha.redis.urlRef "path" "enterprise.highAvailability.redis.url") -}}
