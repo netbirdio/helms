@@ -214,7 +214,7 @@ dashboard:
   # Restricted Pod Security Standard defaults, merged under pod and container
   # securityContext, container port 8080, and the -rootless variant of the
   # default image tag. A tag or digest you set is used as written, so it must
-  # name a rootless image (v2.100.0-rootless). The root filesystem stays
+  # name a rootless image (v2.101.0-rootless). The root filesystem stays
   # writable: the image rewrites its nginx config and html at start-up. See
   # examples/rootless.
   rootless: false
