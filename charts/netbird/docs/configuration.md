@@ -13,7 +13,7 @@ Use the structured configuration trees whenever the chart supports the setting:
 | Signal | `backend.split.signal.config` | Stable command-line flags |
 | Relay | `backend.split.relay.config` | Stable command-line flags and Secret-backed environment |
 
-The chart tests management, signal, and relay versions `0.74.0` through `0.84.1`; `0.84.1` is the default. Dashboard compatibility is independent and fixed at `netbirdio/dashboard:v2.100.0`.
+The chart tests management, signal, and relay versions `0.74.0` through `0.85.0`; `0.85.0` is the default. Dashboard compatibility is independent and fixed at `netbirdio/dashboard:v2.101.0`.
 
 Kubernetes settings sit beside each component's configuration. Common examples include `image`, `replicaCount`, `resources`, `pod`, `container`, `service`, `ingress`, probes, scheduling values, and management persistence.
 
@@ -76,7 +76,7 @@ Each component renders `repository:tag`. The dashboard, management and signal le
 
 Each component has a `rootless` value, `false` by default. Setting it to `true` applies the `restricted` Pod Security Standard to that component: `runAsNonRoot`, the `RuntimeDefault` seccomp profile, no privilege escalation, and no capabilities. The container also moves to an unprivileged port (dashboard and management `8080`, signal `10000`; relay always uses `33080`). The Service ports do not change.
 
-The backend images default to root, so rootless management, signal and relay run as `65532:65532` with `fsGroup: 65532`. Their root filesystem is read-only (`readOnlyRootFilesystem: true`): management writes only to its data directory and to `/tmp` (the geolocation download), an `emptyDir` named `netbird-tmp` that the chart mounts whenever management's root filesystem is read-only: rootless, `certifiedImages`, or `readOnlyRootFilesystem` set by hand. A `/tmp` mounted through `volumeMounts`, or the data volume mounted at `/tmp`, replaces it, and signal and relay write nothing unless their log file or Let's Encrypt data directory is set to a path, which then needs a volume through `volumes` and `volumeMounts`. The dashboard image rewrites its nginx config and html at start-up, so its root filesystem stays writable until the image changes. A rootless dashboard runs the `-rootless` variant of the edition's default tag (`v2.100.0` renders `v2.100.0-rootless`; published from `v2.95.0`), which runs as `10001:0` and listens on `8080`. A tag or digest you set is used as written, so with `rootless` it must name a rootless image: pin `v2.100.0-rootless`, not `v2.100.0`. That way a mirror's tag, a build tagged by commit, or a digest is never changed by the chart. [`examples/rootless`](../examples/rootless) enables every component:
+The backend images default to root, so rootless management, signal and relay run as `65532:65532` with `fsGroup: 65532`. Their root filesystem is read-only (`readOnlyRootFilesystem: true`): management writes only to its data directory and to `/tmp` (the geolocation download), an `emptyDir` named `netbird-tmp` that the chart mounts whenever management's root filesystem is read-only: rootless, `certifiedImages`, or `readOnlyRootFilesystem` set by hand. A `/tmp` mounted through `volumeMounts`, or the data volume mounted at `/tmp`, replaces it, and signal and relay write nothing unless their log file or Let's Encrypt data directory is set to a path, which then needs a volume through `volumes` and `volumeMounts`. The dashboard image rewrites its nginx config and html at start-up, so its root filesystem stays writable until the image changes. A rootless dashboard runs the `-rootless` variant of the edition's default tag (`v2.101.0` renders `v2.101.0-rootless`; published from `v2.95.0`), which runs as `10001:0` and listens on `8080`. A tag or digest you set is used as written, so with `rootless` it must name a rootless image: pin `v2.101.0-rootless`, not `v2.101.0`. That way a mirror's tag, a build tagged by commit, or a digest is never changed by the chart. [`examples/rootless`](../examples/rootless) enables every component:
 
 ```yaml
 dashboard:
@@ -99,10 +99,10 @@ On OpenShift, `restricted-v2` assigns the user and group from the namespace rang
 
 | Component | `community` | `enterprise` |
 | --- | --- | --- |
-| dashboard | `docker.io/netbirdio/dashboard:v2.100.0-ubi` | `docker.io/netbirdio/dashboard:v2.100.0-ubi` |
-| management | `ghcr.io/netbirdio/management:0.84.1-ubi` | `ghcr.io/netbirdio/management-cloud:0.84.1-enterprise.1-ubi` |
-| signal | `ghcr.io/netbirdio/signal:0.84.1-ubi` | `ghcr.io/netbirdio/signal-cloud:0.84.1-enterprise.1-ubi` |
-| relay | `ghcr.io/netbirdio/relay:0.84.1-ubi` | `ghcr.io/netbirdio/relay:0.84.1-ubi` |
+| dashboard | `docker.io/netbirdio/dashboard:v2.101.0-ubi` | `docker.io/netbirdio/dashboard:v2.101.0-ubi` |
+| management | `ghcr.io/netbirdio/management:0.85.0-ubi` | `ghcr.io/netbirdio/management-cloud:0.85.0-enterprise.1-ubi` |
+| signal | `ghcr.io/netbirdio/signal:0.85.0-ubi` | `ghcr.io/netbirdio/signal-cloud:0.85.0-enterprise.1-ubi` |
+| relay | `ghcr.io/netbirdio/relay:0.85.0-ubi` | `ghcr.io/netbirdio/relay:0.85.0-ubi` |
 
 The enterprise dashboard is the community UBI image: it has the same digest as `dashboard-cloud`. The UBI images run as non-root, so the setting also applies the rootless defaults to every component, and the dashboard keeps its tag without a `-rootless` suffix. An `image.repository` or `image.tag` you set still wins; keep the `-ubi` suffix, because only those tags are certified.
 
