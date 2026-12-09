@@ -476,7 +476,7 @@ backend:
           timeBasedCredentials: false
         relay:
           addresses:
-            - rels://netbird.example.com:443/relay
+            - rels://netbird.example.com:443
           credentialsTTL: 24h
           # Authentication is shared with backend.split.relay.config.authSecret.
         signal:
@@ -786,7 +786,9 @@ backend:
       lifecycle: {}
 
       config:
-        exposedAddress: rels://netbird.example.com:443/relay
+        # No path: clients connect to /relay over WebSocket whatever the path,
+        # and try QUIC at the host and port, which a path breaks.
+        exposedAddress: rels://netbird.example.com:443
         # Per-pod mode, e.g. rels://relay-%d.netbird.example.com:443; see docs/configuration.md.
         exposedAddressTemplate: ""
         # Required: set this value or authSecretRef.

@@ -208,7 +208,7 @@ backend:
         authSecretRef:
           name: netbird
           key: relayPassword
-        exposedAddress: rels://netbird.example.com:443/relay
+        exposedAddress: rels://netbird.example.com:443
         log:
           level: info
       ingress:

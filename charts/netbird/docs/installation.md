@@ -53,7 +53,7 @@ backend:
       config:
         relay:
           addresses:
-            - rels://netbird.example.com:443/relay
+            - rels://netbird.example.com:443
         signal:
           proto: https
           uri: netbird.example.com:443
@@ -64,7 +64,7 @@ backend:
             password: replace-me
     relay:
       config:
-        exposedAddress: rels://netbird.example.com:443/relay
+        exposedAddress: rels://netbird.example.com:443
 ```
 
 Reference the credentials Secret. Add `dashboard.config.auth.clientSecretRef` only when your identity provider uses a client secret:

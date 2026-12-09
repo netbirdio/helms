@@ -44,7 +44,7 @@ backend:
       config:
         relay:
           addresses:
-            - rels://netbird.example.com:443/relay
+            - rels://netbird.example.com:443
         signal:
           proto: https
           uri: netbird.example.com:443
@@ -80,7 +80,7 @@ backend:
           className: nginx
     relay:
       config:
-        exposedAddress: rels://netbird.example.com:443/relay
+        exposedAddress: rels://netbird.example.com:443
         authSecretRef:
           name: netbird-external-credentials
           key: relay-auth-secret
