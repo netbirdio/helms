@@ -8,6 +8,7 @@ This example runs NetBird on OpenShift with the Red Hat certified UBI images, un
 | `netbird.<apps domain>` | management: API, `/oauth2`, gRPC | passthrough, from [`routes.yaml`](routes.yaml) |
 | `netbird-signal.<apps domain>` | signal: gRPC | passthrough, from [`routes.yaml`](routes.yaml) |
 | `netbird-relay-<n>.<apps domain>` | relay, one host per pod | edge, from the chart's Ingress |
+| `netbird-flow.<apps domain>` | flow receiver: gRPC, enterprise edition only | edge with its own certificate, from the chart's Ingress |
 
 ## Why management and signal use passthrough Routes
 
@@ -17,7 +18,7 @@ The example avoids this: management and signal terminate TLS with their own cert
 
 ## Before you start
 
-You need a TLS certificate that covers `netbird.<apps domain>` and `netbird-signal.<apps domain>`, for example a wildcard for the apps domain. Management and signal serve it to clients, so clients must trust it.
+You need a TLS certificate that covers `netbird.<apps domain>` and `netbird-signal.<apps domain>`, and `netbird-flow.<apps domain>` for the enterprise edition, for example a wildcard for the apps domain. Management and signal serve it to clients, so clients must trust it.
 
 The dashboard and relays use the router's default certificate, so clients must trust that one too. On a default install the ingress operator signs it with a cluster CA that clients do not trust; [replace the default ingress certificate](https://docs.redhat.com/en/documentation/openshift_container_platform/4.17/html/security_and_compliance/configuring-certificates#replacing-default-ingress) with a trusted one first.
 
@@ -58,7 +59,28 @@ The dashboard and relays use the router's default certificate, so clients must t
 
 4. Open `https://netbird-dashboard.<apps domain>` and log in as the owner.
 
-For the enterprise edition, also set `--set edition=enterprise`. See [Enterprise edition](../../docs/enterprise.md).
+## Enterprise edition
+
+The [enterprise edition](../../docs/enterprise.md) needs more than `edition: enterprise`: a license key, and for traffic flow a PostgreSQL store and NATS with JetStream. Set them as [`docs/enterprise.md`](../../docs/enterprise.md) describes. `values.yaml` already routes the flow receiver.
+
+Peers send traffic flow to the receiver over gRPC. The receiver cannot terminate TLS itself, so it cannot use a passthrough Route like management and signal. It uses an edge Route instead, which carries gRPC only when all of these hold:
+
+- HTTP/2 is turned on for the router. It is off by default. This setting affects every Route on the router that has its own certificate:
+
+  ```bash
+  oc -n openshift-ingress-operator annotate ingresscontrollers/default \
+    ingress.operator.openshift.io/default-enable-http2=true
+  ```
+
+- The Route has its own certificate. `values.yaml` gives the receiver's Ingress `netbird-tls`, which must also cover `netbird-flow.<apps domain>`.
+- The receiver's Service sets `appProtocol: h2c`, so the router speaks HTTP/2 to it. `values.yaml` sets it.
+
+Without HTTP/2 on the router, the receiver's Route answers HTTP/1.1, and peers send no traffic flow. Nothing else fails. To check, this request must answer HTTP/2:
+
+```bash
+curl -s --http2 -o /dev/null -w '%{http_version}\n' -X POST -H 'content-type: application/grpc' \
+  "https://netbird-flow.$APPS/flow.FlowService/Events"
+```
 
 ## Notes
 
