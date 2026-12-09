@@ -146,6 +146,21 @@ entries:
       charts.openshift.io/name: NetBird
       charts.openshift.io/provider: NetBird GmbH
     apiVersion: v2
+    appVersion: 0.85.0
+    created: "2026-12-09T11:01:05.422096628Z"
+    description: NetBird VPN management platform
+    digest: 92c73044f1987c8f4ccebe71f36394660ca92e7f8d814e3e95c380e16e9cbb69
+    icon: https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/kuu5tm1wt09ztp6ctlag
+    kubeVersion: '>=1.24.0-0'
+    name: netbird
+    type: application
+    urls:
+    - https://github.com/netbirdio/helms/releases/download/netbird-v2.0.0-rc.4/netbird-2.0.0-rc.4.tgz
+    version: 2.0.0-rc.4
+  - annotations:
+      charts.openshift.io/name: NetBird
+      charts.openshift.io/provider: NetBird GmbH
+    apiVersion: v2
     appVersion: 0.84.1
     created: "2026-12-07T18:08:37.459893354Z"
     description: NetBird VPN management platform
@@ -254,4 +269,4 @@ entries:
     urls:
     - https://github.com/netbirdio/helms/releases/download/helm-v0.1.0/netbird-operator-config-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-07T18:08:37.455631387Z"
+generated: "2026-12-09T11:01:05.418902247Z"
