@@ -343,7 +343,13 @@ helm upgrade netbird charts/netbird --namespace netbird --reuse-values --force \
 
 Keep `existingClaim` set in your values from then on. The chart annotates the claim with `helm.sh/resource-policy: keep`, so Helm leaves it in place when it stops managing it. After a failed upgrade, Helm 3's `--reuse-values` takes the values of the last successful revision, not the failed one, so repeat the `quic` setting: without it, `--force` puts the Service back without the UDP port.
 
-Then check that the Service has both ports: `kubectl get svc <fullname>-relay -o jsonpath='{.spec.ports[*].protocol}'` prints `TCP UDP`, followed by the STUN ports with `service.stun`. In per-pod mode, check each pod's Service. Upgrades that don't change `quic` are not affected.
+Then check the Service's ports, in per-pod mode each pod's Service:
+
+```bash
+kubectl get svc <fullname>-relay -o jsonpath='{range .spec.ports[*]}{.name}={.port}/{.protocol} {end}'
+```
+
+With `quic` on, it lists `http=<port>/TCP quic=<port>/UDP`, with `service.port` as `<port>`; with `quic` off, `http=<port>/TCP` and no `quic`. With `service.stun`, the `stun-<n>` ports follow in both cases. Upgrades that don't change `quic` are not affected.
 
 `service.loadBalancerClass` (and `stunService.loadBalancerClass`) names the load balancer implementation, for a controller that only serves Services of its own class; it needs `type: LoadBalancer`.
 
