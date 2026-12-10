@@ -324,12 +324,12 @@ backend:
           readOnly: true
 ```
 
-That Service exposes TCP 443, UDP 443 and UDP 3478, and nothing else: metrics have a Service of their own (see [Metrics](#metrics)). `service.stun` fails the render without `config.stun.enabled`, and together with `stunService.enabled`, which would expose STUN twice. `quic` fails the render without `config.tls` or `config.letsencrypt`, because the relay starts no QUIC listener without TLS, and with an address that has a path, such as `rels://relay.netbird.example.com:443/relay`: the client reads everything after `rels://` as the host and port when it dials QUIC, so it fails and falls back to WebSocket. WebSocket always connects to `/relay`, whatever path the address has. A Service that mixes TCP and UDP needs Kubernetes 1.26 or later and a load balancer that supports it. In per-pod mode each pod's Service gets the same ports.
+That Service exposes TCP 443, UDP 443 and UDP 3478, and nothing else: metrics have a Service of their own (see [Metrics](#metrics)). `service.stun` fails the render without `config.stun.enabled`, and together with `stunService.enabled`, which would expose STUN twice. `quic` fails the render without `config.tls` or `config.letsencrypt`, because the relay starts no QUIC listener without TLS, and with an address that has a path, such as `rels://relay.netbird.example.com:443/relay`: the client reads everything after `rels://` as the host and port when it dials QUIC, so it fails and falls back to WebSocket. WebSocket always connects to `/relay`, whatever path the address has. Clients set to `NB_RELAY_TRANSPORT=prefer-quic` try QUIC first on every relay dial, so with `quic` off they wait about 5 seconds and log an error each time before falling back to WebSocket; the default, `auto`, tries both at once and has no delay. A Service that mixes TCP and UDP needs Kubernetes 1.26 or later and a load balancer that supports it. In per-pod mode each pod's Service gets the same ports.
 
 To turn `quic` on or off for an existing release, upgrade with `--force` on Helm 3, or with `--server-side=true --force-conflicts` on Helm 4. A plain Helm 3 upgrade patches the live Service and the relay's workload (a Deployment, or a StatefulSet in per-pod mode) with a strategic merge, which tells ports apart by number only, so the TCP and UDP ports on the same number collapse:
 
 - Turning `quic` on exits 0 but leaves the UDP port out of the Service and the workload. The relay listens for QUIC, nothing routes UDP to it, and clients stay on WebSocket without an error. Running the upgrade again changes nothing.
-- Turning it off fails with `spec.ports: Required value`, and leaves the workload with no port on `container.port`. In per-pod mode the relays stop being ready. With one relay, the rollout stalls: the new pod never becomes ready, and the old one keeps serving.
+- Turning it off fails with `spec.ports: Required value`, and leaves the workload with no port on `container.port`. In per-pod mode the rollout stalls at the highest-numbered relay, which stops being ready; the others keep serving on the old revision. With one relay, the rollout stalls: the new pod never becomes ready, and the old one keeps serving.
 
 Helm 3's `--force` replaces the objects in place, which keeps the Service's UID, cluster IP, load balancer address and TCP node port. The UDP node port changes each time `quic` is turned back on. `--force` also repairs a release that a plain upgrade left in either state.
 
@@ -343,11 +343,13 @@ helm upgrade netbird charts/netbird --namespace netbird --reuse-values --force \
 
 Keep `existingClaim` set in your values from then on. The chart annotates the claim with `helm.sh/resource-policy: keep`, so Helm leaves it in place when it stops managing it. After a failed upgrade, Helm 3's `--reuse-values` takes the values of the last successful revision, not the failed one, so repeat the `quic` setting: without it, `--force` puts the Service back without the UDP port.
 
-Then check the Service's ports, in per-pod mode each pod's Service:
+Then check the Service's ports:
 
 ```bash
-kubectl get svc <fullname>-relay -o jsonpath='{range .spec.ports[*]}{.name}={.port}/{.protocol} {end}'
+kubectl get svc <fullname>-relay --namespace netbird -o jsonpath='{range .spec.ports[*]}{.name}={.port}/{.protocol} {end}'
 ```
+
+In per-pod mode there is no `<fullname>-relay`: check each pod's Service, `<fullname>-relay-0`, `<fullname>-relay-1` and so on. `<fullname>-relay-headless` has only the TCP port, whatever `quic` is.
 
 With `quic` on, it lists `http=<port>/TCP quic=<port>/UDP`, with `service.port` as `<port>`; with `quic` off, `http=<port>/TCP` and no `quic`. With `service.stun`, the `stun-<n>` ports follow in both cases. Upgrades that don't change `quic` are not affected.
 
