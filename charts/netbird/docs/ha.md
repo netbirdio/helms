@@ -116,7 +116,9 @@ HA keeps nothing on the management volume, so everything there moves to PostgreS
    | `events.db` (activity) | the store database | with HA, or `activityEventStore.engine: postgres` |
    | `idp.db` (embedded IdP) | the IdP database | once `embeddedIdp.storage.type` is `postgres` |
 
-   Compare the row count of every table after the copy. A tool such as pgloader can fail a table and still exit 0; on `integrations.db` it rejects the `falcon_edrs` booleans (`22P02 invalid input syntax for type numeric: "true"`) unless the boolean columns are cast explicitly.
+   Load `store.db` before `integrations.db`. Both have an `extra_settings` table, with different columns, and both go to the store database. In the reverse order, the row with the account's traffic flow settings is lost.
+
+   Compare the row count of every table after the copy. A tool such as pgloader can fail a table and still exit 0; on `integrations.db` it rejects the `falcon_edrs` booleans (`22P02 invalid input syntax for type numeric: "true"`) unless the boolean columns are cast explicitly. With the casts, pgloader still logs `42P16 multiple primary keys` for `aws_marketplace_subscriptions` and `aws_marketplace_products`. While both tables are empty, the errors are harmless; check their row counts like the others.
 
 3. **Activity events.** If you move the store to PostgreSQL before turning HA on, set `backend.split.management.activityEventStore.engine: postgres` in the same upgrade. Without it, activity stays in `events.db` until HA switches it, and events written in between are not in the PostgreSQL copy.
 

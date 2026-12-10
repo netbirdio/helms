@@ -41,7 +41,7 @@ backend:
       config:
         relay:
           addresses:
-            - rels://netbird.localhost:443/relay
+            - rels://netbird.localhost:443
         signal:
           proto: https
           uri: netbird.localhost:443
@@ -142,7 +142,7 @@ backend:
 
     relay:
       config:
-        exposedAddress: rels://netbird.localhost:443/relay
+        exposedAddress: rels://netbird.localhost:443
         authSecret: netbird-development-relay-secret
       ingress:
         enabled: true

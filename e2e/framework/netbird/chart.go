@@ -136,7 +136,7 @@ func perPodRelayValues() string {
     relay:
       replicaCount: %d
       config:
-        exposedAddressTemplate: rels://relay-%%d.%s:443/relay
+        exposedAddressTemplate: rels://relay-%%d.%s:443
       ingress:
         tls:
           - secretName: %s

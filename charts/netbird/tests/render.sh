@@ -331,7 +331,7 @@ has "- --cert-file=/certs/tls.crt" "$out"; has "- --cert-key=/certs/tls.key" "$o
 for i in 0 1 2; do has "host: \"netbird-relay-$i.apps.example.com\"" "$out"; done
 has "route.openshift.io/termination: edge" "$out"; lacks "runAsUser" "$out"
 
-# 33. Relay QUIC and STUN on the relay Service: TCP and UDP on one port, STUN beside them; QUIC needs relay TLS and an address without a path.
+# 33. Relay QUIC and STUN on the relay Service: TCP and UDP on one port, STUN beside them; QUIC needs relay TLS and an address without a path, which the default address is.
 quic=(--set backend.split.relay.service.quic=true --set backend.split.relay.config.tls.certFile=/c/tls.crt --set backend.split.relay.config.tls.keyFile=/c/tls.key --set backend.split.relay.config.exposedAddress=rels://relay.example.com:443)
 out="$(render "${required[@]}" "${quic[@]}" --set backend.split.relay.service.stun=true --set backend.split.relay.config.stun.enabled=true --show-only templates/split/relay/service.yaml)"
 has "name: quic" "$out"; has "protocol: UDP" "$out"; has "name: stun-3478" "$out"
@@ -340,11 +340,12 @@ fails_with "backend.split.relay.service.stun needs backend.split.relay.config.st
 fails_with "backend.split.relay.service.quic needs relay TLS" "${required[@]}" --set backend.split.relay.service.quic=true
 fails_with "backend.split.relay.service.quic needs relay TLS" "${required[@]}" --set backend.split.relay.service.quic=true --set backend.split.relay.config.tls.certFile=/c/tls.crt
 has "name: quic" "$(render "${required[@]}" --set backend.split.relay.service.quic=true --set backend.split.relay.config.exposedAddress=rels://relay.example.com:443 --set 'backend.split.relay.container.cmd.args={--tls-cert-file=/c/tls.crt,--tls-key-file=/c/tls.key}' --show-only templates/split/relay/workload.yaml)"
-fails_with 'backend.split.relay.config.exposedAddress "rels://netbird.example.com:443/relay" has a path, which turns QUIC off' "${required[@]}" "${quic[@]:0:6}"
+fails_with 'backend.split.relay.config.exposedAddress "rels://netbird.example.com:443/relay" has a path, which turns QUIC off' "${required[@]}" "${quic[@]:0:6}" --set backend.split.relay.config.exposedAddress=rels://netbird.example.com:443/relay
 fails_with "backend.split.relay.config.exposedAddress \"rels://relay.example.com:443/\" has a path" "${required[@]}" "${quic[@]:0:6}" --set backend.split.relay.config.exposedAddress=rels://relay.example.com:443/
 fails_with 'backend.split.relay.config.exposedAddressTemplate "rels://relay-%d.example.com:443/relay" has a path' "${required[@]}" "${quic[@]}" "${perPod[@]}"
 has "name: quic" "$(render "${required[@]}" "${quic[@]}" --set backend.split.relay.replicaCount=2 --set backend.split.relay.config.exposedAddressTemplate=rels://relay-%d.example.com:443 --show-only templates/split/relay/workload.yaml)"
 lacks "name: quic" "$(render "${required[@]}" --show-only templates/split/relay/service.yaml)"
+has "name: quic" "$(render "${required[@]}" "${quic[@]:0:6}" --show-only templates/split/relay/service.yaml)"
 
 # 34. Metrics have ClusterIP Services of their own and health has none, so a main Service of type LoadBalancer publishes neither; load balancer classes and STUN on one Service.
 metrics=(--set backend.split.management.metrics.enabled=true --set backend.split.signal.metrics.enabled=true --set backend.split.relay.config.metrics.enabled=true)
