@@ -258,6 +258,10 @@ dashboard:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+  priorityClassName: ""
+  # Empty uses the Kubernetes default (30).
+  terminationGracePeriodSeconds: null
+  minReadySeconds: 0
 
   env: {}
   envRaw: []
@@ -381,6 +385,10 @@ backend:
       nodeSelector: {}
       tolerations: []
       affinity: {}
+      priorityClassName: ""
+      # Empty uses the Kubernetes default (30).
+      terminationGracePeriodSeconds: null
+      minReadySeconds: 0
       # Empty with replicaCount above 1: soft spread over zones and nodes.
       topologySpreadConstraints: []
 
@@ -635,6 +643,10 @@ backend:
       nodeSelector: {}
       tolerations: []
       affinity: {}
+      priorityClassName: ""
+      # Empty uses the Kubernetes default (30).
+      terminationGracePeriodSeconds: null
+      minReadySeconds: 0
       # Empty with replicaCount above 1: soft spread over zones and nodes.
       topologySpreadConstraints: []
 
@@ -772,6 +784,13 @@ backend:
       nodeSelector: {}
       tolerations: []
       affinity: {}
+      priorityClassName: ""
+      # Empty uses the Kubernetes default (30).
+      terminationGracePeriodSeconds: null
+      minReadySeconds: 0
+      # StatefulSet updateStrategy in per-pod mode, Deployment strategy otherwise.
+      updateStrategy: {}
+      strategy: {}
       # Empty in per-pod mode: soft spread over zones and nodes.
       topologySpreadConstraints: []
 

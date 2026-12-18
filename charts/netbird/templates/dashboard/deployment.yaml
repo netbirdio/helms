@@ -15,6 +15,9 @@ metadata:
   {{- end }}
 spec:
   replicas: {{ $values.replicaCount }}
+  {{- with $values.minReadySeconds }}
+  minReadySeconds: {{ . }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "netbird.selectorLabels" (dict "root" . "component" "dashboard") | nindent 6 }}
@@ -33,6 +36,12 @@ spec:
       {{- end }}
       serviceAccountName: {{ include "netbird.serviceAccountName" (dict "root" . "component" "dashboard" "values" $values) }}
       automountServiceAccountToken: {{ $values.serviceAccount.automountServiceAccountToken | default false }}
+      {{- with $values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- if not (kindIs "invalid" $values.terminationGracePeriodSeconds) }}
+      terminationGracePeriodSeconds: {{ $values.terminationGracePeriodSeconds }}
+      {{- end }}
       securityContext:
         {{- include "netbird.securityContext" (dict "root" . "rootless" $values.rootless "kind" "pod" "securityContext" $values.pod.securityContext) | nindent 8 }}
       containers:

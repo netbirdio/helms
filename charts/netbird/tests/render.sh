@@ -602,4 +602,21 @@ lacks "flow-" "$out"; lacks "NB_LICENSE_KEY" "$out"; lacks "t-netbird-enterprise
 # The HA example runs two receivers.
 has "replicas: 2" "$(render "${required[@]}" "${ha[@]}" --show-only templates/enterprise/flow-receiver/deployment.yaml)"
 
+# 45. Scheduling settings: absent by default; when set, on every workload, with the relay strategy matching its kind.
+out="$(render "${required[@]}")"
+lacks "priorityClassName" "$out"; lacks "minReadySeconds" "$out"; lacks "terminationGracePeriodSeconds" "$out"; lacks "updateStrategy" "$out"
+sched=()
+for c in dashboard backend.split.management backend.split.signal backend.split.relay; do
+  sched+=(--set "$c.priorityClassName=netbird-critical" --set "$c.minReadySeconds=10" --set "$c.terminationGracePeriodSeconds=0")
+done
+out="$(render "${required[@]}" "${sched[@]}")"
+test "$(grep -c "priorityClassName: netbird-critical" <<<"$out")" = 4 || { echo "FAIL: priorityClassName not on all four workloads"; exit 1; }
+test "$(grep -c "minReadySeconds: 10" <<<"$out")" = 4 || { echo "FAIL: minReadySeconds not on all four workloads"; exit 1; }
+test "$(grep -c "terminationGracePeriodSeconds: 0" <<<"$out")" = 4 || { echo "FAIL: terminationGracePeriodSeconds 0 not on all four workloads"; exit 1; }
+relay=(--set backend.split.relay.updateStrategy.type=OnDelete --set backend.split.relay.strategy.type=Recreate)
+out="$(render "${required[@]}" "${relay[@]}" --show-only templates/split/relay/workload.yaml)"
+has "kind: Deployment" "$out"; has "type: Recreate" "$out"; lacks "updateStrategy" "$out"
+out="$(render "${required[@]}" "${relay[@]}" --set backend.split.relay.replicaCount=2 --set "backend.split.relay.config.exposedAddressTemplate=rels://relay-%d.example.com:443" --show-only templates/split/relay/workload.yaml)"
+has "kind: StatefulSet" "$out"; has "type: OnDelete" "$out"; lacks "type: Recreate" "$out"
+
 echo "render checks passed"
