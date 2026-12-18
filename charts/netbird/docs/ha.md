@@ -87,6 +87,15 @@ With `replicaCount` above 1, management, signal and the flow services get the sa
 - **`topologySpreadConstraints`:** when empty, pods spread softly (`ScheduleAnyway`) over zones, then nodes. Setting it replaces those defaults with your list, as written.
 - **`podDisruptionBudget`:** `maxUnavailable: 1`, so a node drain evicts one replica at a time. `podDisruptionBudget.enabled: false` turns it off.
 
+## Priority and rollouts
+
+Dashboard, management, signal and relay each take these settings. None is rendered unless set, so the defaults are the cluster's:
+
+- **`priorityClassName`:** without one the pods run at priority 0 and are among the first preempted on a full node. Relays carry every relayed peer's tunnels, so a priority class matters most there.
+- **`minReadySeconds`:** how long a new pod must stay ready before a rollout moves on to the next one. For relays this gives clients time to reconnect before the next relay restarts.
+- **`terminationGracePeriodSeconds`:** time between `SIGTERM` and `SIGKILL`; `null` keeps the Kubernetes default of 30 seconds.
+- **Relay update strategy:** `backend.split.relay.updateStrategy` for the StatefulSet in per-pod mode, `backend.split.relay.strategy` for the Deployment otherwise. Management has `backend.split.management.strategy`.
+
 ## Relays and the load balancer
 
 Relays share no state, so they scale differently: each pod gets its own address, never one address shared behind a load balancer. `examples/ha` runs two with `exposedAddressTemplate`; see [Multiple relays](configuration.md#multiple-relays).
