@@ -1,0 +1,48 @@
+name: Bump NetBird versions
+
+# Opens (or updates) one PR that moves the netbird chart to the latest NetBird,
+# enterprise and dashboard releases once every image the chart pulls is published.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bump the chart
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=$(scripts/bump-netbird.sh)
+          echo "$out"
+          echo "summary=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Run render checks
+        if: startsWith(steps.bump.outputs.summary, 'chart ')
+        run: charts/netbird/tests/render.sh
+
+      - name: Open the PR
+        if: startsWith(steps.bump.outputs.summary, 'chart ')
+        uses: peter-evans/create-pull-request@v7
+        with:
+          # PRs opened with GITHUB_TOKEN don't trigger the test workflows; set this secret
+          # (a token or GitHub App token with contents and pull-requests write) to get CI on them.
+          token: ${{ secrets.NETBIRD_BUMP_TOKEN || github.token }}
+          branch: chore/bump-netbird
+          commit-message: "chore(netbird): bump NetBird versions"
+          title: "chore(netbird): bump NetBird versions"
+          body: |
+            ${{ steps.bump.outputs.summary }}
+
+            Opened by `scripts/bump-netbird.sh`. Before merging, check the release notes for new
+            flags or management settings the chart should expose, and that the `-ubi` images are
+            published in Red Hat Partner Connect.
