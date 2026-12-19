@@ -7,7 +7,7 @@
 | management | `ghcr.io/netbirdio/management-cloud:0.85.2-enterprise.1` | `NB_SINGLE_INSTANCE_MODE=true`, `NETBIRD_ENCRYPTION_KEY` ([see below](#encryption-key)) |
 | signal     | `ghcr.io/netbirdio/signal-cloud:0.85.2-enterprise.1`     | `SINGLE_NODE_MODE=true`                                             |
 | relay      | `netbirdio/relay:0.85.2` (no enterprise build)           | —                                                                   |
-| dashboard  | `ghcr.io/netbirdio/dashboard-cloud:v2.103.0`             | —                                                                   |
+| dashboard  | `ghcr.io/netbirdio/dashboard-cloud:v2.103.1`             | —                                                                   |
 | flow receiver | `ghcr.io/netbirdio/flow-receiver-cloud:0.85.2-enterprise.1` | new; see [Traffic flow](#traffic-flow)                           |
 | flow enricher | `ghcr.io/netbirdio/flow-enricher-cloud:0.85.2-enterprise.1` | new; see [Traffic flow](#traffic-flow)                           |
 

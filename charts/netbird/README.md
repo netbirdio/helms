@@ -17,8 +17,8 @@ Focused guides: [installation](docs/installation.md), [configuration and secrets
 
 | Chart | Tested backend versions | Default backend | Dashboard |
 | --- | --- | --- | --- |
-| `2.0.1` | `0.74.0`–`0.85.2` | `0.85.2` | `v2.103.0` |
-| `2.0.1`, `edition: enterprise` | `0.85.2-enterprise.1` | `0.85.2-enterprise.1` | `v2.103.0` (`dashboard-cloud`) |
+| `2.0.2` | `0.74.0`–`0.85.2` | `0.85.2` | `v2.103.1` |
+| `2.0.2`, `edition: enterprise` | `0.85.2-enterprise.1` | `0.85.2-enterprise.1` | `v2.103.1` (`dashboard-cloud`) |
 
 Backend versions apply to the management, signal, and relay images. The dashboard has an independent compatibility pin and is not derived from the chart `appVersion`.
 
