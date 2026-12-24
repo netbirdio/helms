@@ -201,7 +201,7 @@ backend:
 ```
 
 - Management opens its database at start-up, and starts once the sidecar's `startupProbe` succeeds. The kubelet probes the pod's address, so an `httpGet` or `tcpSocket` probe cannot reach a port that listens on `127.0.0.1` only.
-- Containers in a pod share their ports: pick ones NetBird does not use, such as `metrics.port` (9090).
+- Containers in a pod share their ports, so avoid the ones NetBird listens on. That includes `metrics.port` (9090), even with `metrics.enabled: false`.
 - The enterprise flow enricher opens the same database from its own pod, with management's DSN: give `enterprise.flowEnricher` the same `initContainers` and `volumes`.
 
 ## Typed Secret references

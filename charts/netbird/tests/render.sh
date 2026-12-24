@@ -604,13 +604,13 @@ has "replicas: 2" "$(render "${required[@]}" "${ha[@]}" --show-only templates/en
 
 # 45. initContainers: absent by default; when set, on every workload as written, before the component's container, next to the user's volumes.
 lacks "initContainers" "$(render "${required[@]}" "${flow[@]}")"
-sidecar='[{"name":"db-proxy","image":"registry.example.com/db-proxy:1.0.0","restartPolicy":"Always","volumeMounts":[{"name":"db-proxy-config","mountPath":"/etc/db-proxy"}]}]'
+sidecar='[{"name":"db-proxy","image":"registry.example.com/db-proxy:1.0.0","restartPolicy":"Always","volumeMounts":[{"name":"proxy-config","mountPath":"/etc/db-proxy"}]}]'
 for workload in dashboard:dashboard/deployment backend.split.management:split/management/deployment backend.split.signal:split/signal/deployment backend.split.relay:split/relay/workload enterprise.flowReceiver:enterprise/flow-receiver/deployment enterprise.flowEnricher:enterprise/flow-enricher/deployment; do
   component="${workload%%:*}"; template="templates/${workload#*:}.yaml"
-  out="$(render "${required[@]}" "${flow[@]}" --set-json "$component.initContainers=$sidecar" --set-json "$component.volumes=[{\"name\":\"db-proxy-config\",\"emptyDir\":{}}]" --show-only "$template")"
+  out="$(render "${required[@]}" "${flow[@]}" --set-json "$component.initContainers=$sidecar" --set-json "$component.volumes=[{\"name\":\"proxy-config\",\"emptyDir\":{}}]" --show-only "$template")"
   init="$(awk '/^      containers:/{exit} /^      initContainers:/{on=1} on' <<<"$out")"
   has "name: db-proxy" "$init"; has "restartPolicy: Always" "$init"; has "mountPath: /etc/db-proxy" "$init"
-  has "name: db-proxy-config" "$(awk '/^      volumes:/{on=1} on' <<<"$out")"
+  has "name: proxy-config" "$(awk '/^      volumes:/{on=1} on' <<<"$out")"
 done
 
 echo "render checks passed"
