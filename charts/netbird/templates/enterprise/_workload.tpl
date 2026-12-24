@@ -44,6 +44,10 @@ spec:
       automountServiceAccountToken: {{ $values.serviceAccount.automountServiceAccountToken | default false }}
       securityContext:
         {{- include "netbird.securityContext" (dict "root" .root "rootless" $values.rootless "kind" "backendPod" "securityContext" $values.pod.securityContext) | nindent 8 }}
+      {{- with $values.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ .component }}
           image: {{ include "netbird.image" (dict "root" .root "component" .component "image" $values.image) | quote }}

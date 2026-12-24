@@ -160,6 +160,50 @@ An `env` value is a string or a map with only `valueFrom`. Unlike `envRaw`, a li
 
 For the dashboard, `dashboard.env` overrides environment values generated from `dashboard.config`. Prefer `dashboard.config` for supported fields.
 
+## Init containers and sidecars
+
+Every component takes `initContainers`, a list rendered as written into its pod. The containers can mount the volumes you add with `volumes`. They get the pod's security context, but not the defaults `rootless` sets on NetBird's own container, so give them their own `securityContext` where the `restricted` Pod Security Standard applies.
+
+An init container with `restartPolicy: Always` is a [native sidecar](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/): it starts before NetBird and keeps running next to it. That needs Kubernetes 1.29, or 1.28 with the `SidecarContainers` feature gate; ordinary init containers work on every version the chart supports. Do not use a native sidecar on an older cluster: without support for `restartPolicy`, it is an ordinary init container that never exits, and NetBird does not start.
+
+For example, management can reach PostgreSQL through a proxy in its own pod:
+
+```yaml
+backend:
+  split:
+    management:
+      initContainers:
+        - name: db-proxy
+          image: registry.example.com/db-proxy:1.0.0
+          restartPolicy: Always
+          args:
+            - --listen=127.0.0.1:5432
+            - --health-listen=:8081
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+          volumeMounts:
+            - name: db-proxy-config
+              mountPath: /etc/db-proxy
+              readOnly: true
+      volumes:
+        - name: db-proxy-config
+          secret:
+            secretName: db-proxy-config
+      config:
+        storeConfig:
+          engine: postgres
+          # host=127.0.0.1 port=5432 ...
+          dsnRef:
+            name: netbird-external-credentials
+            key: store-dsn
+```
+
+- Management opens its database at start-up, and starts once the sidecar's `startupProbe` succeeds. The kubelet probes the pod's address, so an `httpGet` or `tcpSocket` probe cannot reach a port that listens on `127.0.0.1` only.
+- Containers in a pod share their ports: pick ones NetBird does not use, such as `metrics.port` (9090).
+- The enterprise flow enricher opens the same database from its own pod, with management's DSN: give `enterprise.flowEnricher` the same `initContainers` and `volumes`.
+
 ## Typed Secret references
 
 Each secret-bearing field in the chart's default typed values has an adjacent `*Ref` alternative. A reference selects one key from a Secret in the namespace of the component that uses it. `backend.split.relay.config.authSecretRef` is read by both management and relay, so with different namespaces the Secret must exist in both:
