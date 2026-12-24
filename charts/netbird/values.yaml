@@ -123,6 +123,9 @@ enterprise:
         port: grpc
     volumeMounts: []
     volumes: []
+    # Rendered as written, before the component's container. See "Init containers
+    # and sidecars" in docs/configuration.md.
+    initContainers: []
     service:
       type: ClusterIP
       port: 80
@@ -204,6 +207,9 @@ enterprise:
         port: metrics
     volumeMounts: []
     volumes: []
+    # Rendered as written, before the component's container. See "Init containers
+    # and sidecars" in docs/configuration.md.
+    initContainers: []
 
 # The dashboard is always deployed. It is stateless and can be scaled independently.
 dashboard:
@@ -298,6 +304,9 @@ dashboard:
 
   volumeMounts: []
   volumes: []
+  # Rendered as written, before the component's container. See "Init containers
+  # and sidecars" in docs/configuration.md.
+  initContainers: []
 
   service:
     type: ClusterIP
@@ -422,6 +431,9 @@ backend:
 
       volumeMounts: []
       volumes: []
+      # Rendered as written, before the component's container. See "Init containers
+      # and sidecars" in docs/configuration.md.
+      initContainers: []
 
       service:
         type: ClusterIP
@@ -681,6 +693,9 @@ backend:
 
       volumeMounts: []
       volumes: []
+      # Rendered as written, before the component's container. See "Init containers
+      # and sidecars" in docs/configuration.md.
+      initContainers: []
 
       service:
         type: ClusterIP
@@ -839,6 +854,9 @@ backend:
 
       volumeMounts: []
       volumes: []
+      # Rendered as written, before the component's container. See "Init containers
+      # and sidecars" in docs/configuration.md.
+      initContainers: []
 
       service:
         type: ClusterIP
