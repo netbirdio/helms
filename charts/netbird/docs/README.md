@@ -8,7 +8,7 @@ These guides cover installing, configuring, and changing the NetBird Helm chart:
 - [High availability](ha.md) — run several replicas of the enterprise management and signal over PostgreSQL, Redis and NATS you host.
 - [Template development](development.md) — find component templates and safely change generated manifests.
 
-Chart `2.0.1` tests NetBird backend images from `0.74.0` through the default `0.85.2`. Its dashboard is independently pinned to `netbirdio/dashboard:v2.103.0`.
+Chart `2.0.2` tests NetBird backend images from `0.74.0` through the default `0.86.0`. Its dashboard is independently pinned to `netbirdio/dashboard:v2.104.0`.
 
 The complete value surface is documented inline in [`../values.yaml`](../values.yaml). Runnable configurations are under [`../examples`](../examples), including the local kind environment and external identity-provider examples.
 
